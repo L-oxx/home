@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="nl">
 <head>
@@ -23,8 +24,8 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:400 16px/1.4 var(--txt)}
-body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0;color:var(--text);font:400 16px/1.4 var(--txt)}
+body{background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);transition:background-color .2s}
 header{display:flex;justify-content:space-between;align-items:center;padding:8px 16px}
 header h1{font:600 22px/1 var(--num);margin:0;letter-spacing:.02em}
 .gps{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
@@ -36,22 +37,37 @@ nav button{flex:1;padding:14px 0 12px;background:none;border:0;border-top:3px so
 nav button[aria-current="true"]{color:var(--amber);border-top-color:var(--amber)}
 
 /* Meter */
-#v-meter{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:100%}
-.sign{--d:min(74vw,36vh,300px);width:var(--d);height:var(--d);border-radius:50%;background:#fff;border:calc(var(--d)*.085) solid #E3262B;display:grid;place-items:center;color:#111;margin-top:4px}
+#v-meter{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:100%}
+.sign{--d:min(82vw,40vh,340px);width:var(--d);height:var(--d);border-radius:50%;background:#fff;border:calc(var(--d)*.085) solid #E3262B;display:grid;place-items:center;color:#111;margin-top:4px}
 .sign span{font:700 calc(var(--d)*.46)/1 var(--num);letter-spacing:-.01em}
 .sign.three span{font-size:calc(var(--d)*.38)}
 .sign.none{background:#22344c;border-color:#4a5f7b;color:#9fb1c6}
 .cap{min-height:1.4em;margin:0;color:var(--muted);text-align:center}
-.speedwrap{display:flex;align-items:baseline;gap:8px;margin-top:2px}
-.speed{font:600 clamp(96px,32vw,160px)/.9 var(--num);color:var(--amber);font-variant-numeric:tabular-nums}
-.speed.over{color:var(--red)}
-.unit{font:500 22px var(--num);color:var(--muted)}
+#compass{transform-origin:50px 50px;transform-box:view-box;transition:transform .9s ease-out}
+.drive{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:4px}
+.cmp{width:min(24vw,11vh,100px);height:auto;aspect-ratio:1;display:block;flex:none}
+.spdbox{display:flex;align-items:baseline;gap:6px}
+.spd{font:600 clamp(72px,24vw,112px)/.9 var(--num);color:var(--amber);font-variant-numeric:tabular-nums}
+.spd.over{color:var(--red)}
+.unit{font:500 20px var(--num);color:var(--muted)}
+.tbig{font:600 84px/1 var(--num);font-variant-numeric:tabular-nums;margin:4px 0 6px}
+#zeroStat.run .tbig{color:var(--amber)}
+.hint.go{color:var(--good)}
+body.alarm{background:#C21A10}
+body.alarm nav{background:#8F0F08;border-top-color:#E0584D}
+body.alarm .stats{background:#7A0F08}
+body.alarm .cap{color:#fff;font-weight:600}
+@media (prefers-reduced-motion:no-preference){
+  body.alarm{animation:pulse .7s ease-in-out infinite alternate}
+}
+@keyframes pulse{from{background-color:#C21A10}to{background-color:#E32B1F}}
+label.f select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:500 18px var(--txt)}
 .help{background:#3a2420;border:1px solid var(--red);border-radius:12px;padding:10px 12px;margin:0 0 8px;font-size:14px;width:100%}
 .stats{width:100%;display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:16px;margin-top:auto}
-.stat{padding:14px 16px;min-width:0}
+.stat{padding:10px 14px;min-width:0}
 .stat+.stat{border-left:1px solid var(--line)}
 .stat .lbl{color:var(--muted);font-size:14px}
-.stat .big{font:600 46px/1.05 var(--num);font-variant-numeric:tabular-nums}
+.stat .big{font:600 38px/1.05 var(--num);font-variant-numeric:tabular-nums}
 .stat .sub{color:var(--muted);font-size:14px;min-height:1.4em}
 .stat .sub.go{color:var(--good)}
 .stat.run .big{color:var(--amber)}
@@ -100,26 +116,32 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
 </header>
 
 <main>
-  <!-- METER -->
+  <!-- LIMIET -->
   <section class="view" id="v-meter">
     <p class="help" id="gpsHelp" hidden>Locatie staat uit voor deze pagina. Zet het aan via Instellingen &gt; Privacy &gt; Locatievoorzieningen &gt; Safari-websites (iPhone) en laad de pagina opnieuw.</p>
     <div class="sign none" id="sign"><span id="signNum">…</span></div>
     <p class="cap" id="cap">Limiet wordt opgezocht…</p>
-    <div class="speedwrap"><div class="speed" id="speed">0</div><div class="unit">km/u</div></div>
-    <div class="stats">
-      <div class="stat" id="zeroStat">
-        <div class="lbl">0–100 km/u</div>
-        <div class="big" id="zeroBig">–</div>
-        <div class="sub" id="zeroSub">Sta stil om te starten</div>
-        <div class="sub" id="zeroBest"></div>
-      </div>
-      <div class="stat">
-        <div class="lbl">Topsnelheid</div>
-        <div class="big" id="topBig">0</div>
-        <div class="sub" id="topRec"></div>
-        <button class="link" id="topReset">Reset</button>
-      </div>
+    <div class="drive">
+      <svg class="cmp" id="cmp" viewBox="0 0 100 100" role="img" aria-label="Pijl naar het noorden"></svg>
+      <div class="spdbox"><div class="spd" id="digSpeed">0</div><div class="unit">km/u</div></div>
     </div>
+  </section>
+
+  <!-- 0-100 EN TOPSNELHEID -->
+  <section class="view" id="v-time" hidden>
+    <div class="panel" id="zeroStat">
+      <h2>0–100 km/u</h2>
+      <div class="tbig" id="zeroBig">–</div>
+      <p class="hint" id="zeroSub">Sta stil om te starten</p>
+      <p class="hint" id="zeroBest"></p>
+    </div>
+    <div class="panel">
+      <h2>Topsnelheid</h2>
+      <div class="tbig" id="topBig">0</div>
+      <p class="hint" id="topRec"></p>
+      <button class="btn" id="topReset">Reset topsnelheid</button>
+    </div>
+    <p class="hint">De meting loopt vanzelf door zolang de app open staat en je scherm aan is. Meet 0–100 alleen waar het mag en veilig kan.</p>
   </section>
 
   <!-- RIT -->
@@ -141,6 +163,14 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
         <input id="sCons" type="number" inputmode="decimal" step="0.1" min="0.1"></label>
     </div>
     <div class="panel">
+      <h2>Waarschuwing</h2>
+      <label class="f"><span>Rood scherm en piep</span><small>Gaat af als je te hard rijdt. Tik na het openen één keer op het scherm, anders blijft het geluid uit. Staat de stilte-schakelaar van je iPhone aan, dan hoor je niets.</small>
+        <select id="sAlarm"><option value="1">Aan</option><option value="0">Uit</option></select></label>
+      <label class="f"><span>Te snel vanaf (km/u boven de limiet)</span><small>Bij 5 gaat het alarm af op 5 km/u boven het bord.</small>
+        <input id="sMargin" type="number" inputmode="numeric" step="1" min="0"></label>
+      <button class="btn" id="testBeep">Test piep</button>
+    </div>
+    <div class="panel">
       <h2>Gegevens</h2>
       <button class="btn danger" id="clrRec">Records wissen</button>
       <button class="btn danger" id="clrTrips">Ritgeschiedenis wissen</button>
@@ -150,7 +180,8 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
 </main>
 
 <nav>
-  <button data-v="meter" aria-current="true">Meter</button>
+  <button data-v="meter" aria-current="true">Limiet</button>
+  <button data-v="time" aria-current="false">0–100</button>
   <button data-v="rit" aria-current="false">Rit</button>
   <button data-v="set" aria-current="false">Instellingen</button>
 </nav>
@@ -170,7 +201,7 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 
-let settings = Object.assign({tank: 50, price: 2.10, cons: 7.0, set: false}, store.get('auto.settings', {}));
+let settings = Object.assign({tank: 50, price: 2.10, cons: 7.0, set: false, alarm: true, margin: 5}, store.get('auto.settings', {}));
 let records = Object.assign({best: null, top: 0}, store.get('auto.records', {}));
 let trips = store.get('auto.trips', []);
 let active = store.get('auto.active', null);
@@ -233,6 +264,11 @@ function onPos(p) {
   if (s < 1.5) s = 0;
   const cur = {t, lat: c.latitude, lon: c.longitude, v: s, acc: c.accuracy || 99};
   kmh = s;
+  if (s >= 5) {
+    let h = c.heading;
+    if (h == null || isNaN(h)) h = (last && dist(last.lat, last.lon, cur.lat, cur.lon) > 3) ? bearing(last.lat, last.lon, cur.lat, cur.lon) : null;
+    if (h != null) { heading = h; drawCompass(); }
+  }
   setGps(cur.acc);
   drawSpeed();
   zeroToHundred(cur, last);
@@ -243,10 +279,63 @@ function onPos(p) {
 }
 
 /* ---------- Snelheid tonen ---------- */
+const CX = 200, CY = 200, MAXV = 240;
+let heading = 0, ringAngle = 0, alarm = false, alarmTimer = null, actx = null;
+const ang = v => -135 + 270 * Math.min(Math.max(v, 0), MAXV) / MAXV;
+const pt = (r, a) => [(CX + r * Math.sin(a * Math.PI / 180)).toFixed(1), (CY - r * Math.cos(a * Math.PI / 180)).toFixed(1)];
+
+function bearing(a, b, c, d) {
+  const r = Math.PI / 180, dl = (d - b) * r;
+  const y = Math.sin(dl) * Math.cos(c * r);
+  const x = Math.cos(a * r) * Math.sin(c * r) - Math.sin(a * r) * Math.cos(c * r) * Math.cos(dl);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+
+function buildCompass() {
+  $('#cmp').innerHTML = '<g id="compass"><polygon points="50,4 80,48 58,48 58,96 42,96 42,48 20,48" fill="#E9EFF6"/></g>';
+}
+function drawCompass() {
+  // de pijl wijst naar het noorden: draai tegen je rijrichting in
+  ringAngle += ((-heading - ringAngle + 540) % 360) - 180;
+  $('#compass').style.transform = 'rotate(' + ringAngle + 'deg)';
+}
+
+/* ---------- Alarm (rood scherm + piep) ---------- */
+function unlockAudio() {
+  try {
+    if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
+    if (actx && actx.state === 'suspended') actx.resume();
+  } catch (e) {}
+}
+['click', 'touchstart'].forEach(ev => document.addEventListener(ev, unlockAudio, {passive: true}));
+function beep() {
+  if (!actx) return;
+  try {
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = 'square'; o.frequency.value = 1000;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.35, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t); o.stop(t + 0.25);
+  } catch (e) {}
+}
+function checkAlarm() {
+  const m = settings.margin;
+  const on = !!settings.alarm && typeof limit === 'number' && (alarm ? kmh >= limit + m - 2 : kmh >= limit + m);
+  if (on === alarm) return;
+  alarm = on;
+  document.body.classList.toggle('alarm', on);
+  clearInterval(alarmTimer);
+  if (on) { beep(); alarmTimer = setInterval(beep, 1100); }
+  $('#cap').textContent = capText();
+}
+
 function drawSpeed() {
-  const el = $('#speed');
+  const el = $('#digSpeed');
   el.textContent = nf0.format(kmh);
   el.classList.toggle('over', typeof limit === 'number' && kmh > limit);
+  checkAlarm();
 }
 
 /* ---------- 0-100 ---------- */
@@ -387,23 +476,23 @@ async function lookupLimit(lat, lon) {
     drawLimit();
   }
 }
+function capText() {
+  if (alarm) return 'Te snel! Limiet ' + limit + ' km/u';
+  if (typeof limit === 'number') return limitOk ? roadName : 'Geen internet. Limiet kan verouderd zijn.';
+  if (limit === null) return (roadName ? roadName + ': ' : '') + 'geen limiet in de kaart';
+  return limitOk ? 'Limiet wordt opgezocht…' : 'Geen internet voor de limiet';
+}
 function drawLimit() {
-  const sign = $('#sign'), num = $('#signNum'), cap = $('#cap');
+  const sign = $('#sign'), num = $('#signNum');
   if (typeof limit === 'number') {
     num.textContent = limit;
     sign.className = 'sign' + (String(limit).length > 2 ? ' three' : '');
-    cap.textContent = roadName;
-  } else if (limit === null) {
-    num.textContent = '?';
-    sign.className = 'sign none';
-    cap.textContent = (roadName ? roadName + ': ' : '') + 'geen limiet in de kaart';
   } else {
-    num.textContent = '…';
+    num.textContent = limit === null ? '?' : '…';
     sign.className = 'sign none';
-    cap.textContent = limitOk ? 'Limiet wordt opgezocht…' : 'Geen internet voor de limiet';
   }
-  if (!limitOk && limit !== undefined) cap.textContent = 'Geen internet. Limiet kan verouderd zijn.';
   drawSpeed();
+  $('#cap').textContent = capText();
 }
 
 /* ---------- Foto en brandstofmeter ---------- */
@@ -560,6 +649,17 @@ function renderHistory() {
     if (v > 0) { settings[k] = v; settings.set = true; store.set('auto.settings', settings); }
   });
 });
+$('#sAlarm').value = settings.alarm ? '1' : '0';
+$('#sMargin').value = settings.margin;
+$('#sAlarm').addEventListener('change', e => { settings.alarm = e.target.value === '1'; store.set('auto.settings', settings); checkAlarm(); });
+$('#sMargin').addEventListener('input', e => {
+  const v = parseFloat(String(e.target.value).replace(',', '.'));
+  if (v >= 0) { settings.margin = v; store.set('auto.settings', settings); }
+});
+$('#testBeep').addEventListener('click', () => {
+  unlockAudio();
+  if (actx) actx.resume().then(beep, beep);
+});
 $('#clrRec').addEventListener('click', () => {
   if (!confirm('Alle records wissen?')) return;
   records = {best: null, top: 0}; store.set('auto.records', records);
@@ -571,7 +671,7 @@ $('#clrTrips').addEventListener('click', () => {
 });
 
 /* ---------- Start ---------- */
-drawZero(); drawTop(); drawLimit(); renderTrip();
+buildCompass(); drawZero(); drawTop(); drawLimit(); renderTrip();
 if ('geolocation' in navigator) {
   navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
 } else {
