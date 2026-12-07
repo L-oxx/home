@@ -53,10 +53,13 @@ nav button[aria-current="true"]{color:var(--amber);border-top-color:var(--amber)
 .tbig{font:600 84px/1 var(--num);font-variant-numeric:tabular-nums;margin:4px 0 6px}
 #zeroStat.run .tbig{color:var(--amber)}
 .hint.go{color:var(--good)}
+label.f input[type=range]{padding:0;border:0;background:none;height:36px;accent-color:var(--amber)}
 body.alarm{background:#C21A10}
 body.alarm nav{background:#8F0F08;border-top-color:#E0584D}
 body.alarm .stats{background:#7A0F08}
 body.alarm .cap{color:#fff;font-weight:600}
+body.alarm .spd,body.alarm .spd.over{color:#fff}
+body.alarm .unit{color:#ffd9d4}
 @media (prefers-reduced-motion:no-preference){
   body.alarm{animation:pulse .7s ease-in-out infinite alternate}
 }
@@ -125,6 +128,16 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
       <svg class="cmp" id="cmp" viewBox="0 0 100 100" role="img" aria-label="Pijl naar het noorden"></svg>
       <div class="spdbox"><div class="spd" id="digSpeed">0</div><div class="unit">km/u</div></div>
     </div>
+    <div class="panel" id="testPanel" hidden style="width:100%;margin-top:14px">
+      <h2>Testmodus</h2>
+      <p class="hint">GPS staat uit. Jij bepaalt wat de auto doet. Een meting komt elke seconde binnen, zoals bij echte GPS.</p>
+      <label class="f"><span>Snelheid: <b id="tSpeedOut">0</b> km/u</span><input id="tSpeed" type="range" min="0" max="250" step="1" value="0"></label>
+      <label class="f"><span>Richting: <b id="tHeadOut">0</b>°</span><input id="tHead" type="range" min="0" max="359" step="1" value="0"></label>
+      <label class="f"><span>Limiet op de weg</span>
+        <select id="tLimit"><option value="30">30</option><option value="50" selected>50</option><option value="60">60</option><option value="80">80</option><option value="100">100</option><option value="130">130</option><option value="none">Geen limiet (?)</option></select></label>
+      <button class="btn" id="tRun">Test 0–100 (automatisch)</button>
+      <button class="btn" id="tStop" style="margin-top:8px">Stilstaan</button>
+    </div>
   </section>
 
   <!-- 0-100 EN TOPSNELHEID -->
@@ -169,6 +182,11 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
       <label class="f"><span>Te snel vanaf (km/u boven de limiet)</span><small>Bij 5 gaat het alarm af op 5 km/u boven het bord.</small>
         <input id="sMargin" type="number" inputmode="numeric" step="1" min="0"></label>
       <button class="btn" id="testBeep">Test piep</button>
+    </div>
+    <div class="panel">
+      <h2>Testmodus</h2>
+      <label class="f"><span>Testen zonder auto</span><small>GPS wordt genegeerd en je bedient snelheid, richting en limiet zelf op het tabblad Limiet. Records worden dan niet opgeslagen. Bij het opnieuw laden van de pagina staat dit weer uit.</small>
+        <select id="sTest"><option value="0">Uit</option><option value="1">Aan</option></select></label>
     </div>
     <div class="panel">
       <h2>Gegevens</h2>
@@ -237,9 +255,10 @@ document.addEventListener('click', wake);
 wake();
 
 /* ---------- GPS ---------- */
-let last = null, kmh = 0, sessionTop = 0;
+let last = null, kmh = 0, sessionTop = 0, testMode = false;
 
 function setGps(acc) {
+  if (testMode) return;
   const dot = $('#dot');
   dot.className = 'dot ' + (acc <= 20 ? 'good' : acc <= 50 ? 'ok' : 'bad');
   $('#gpsText').textContent = 'GPS ±' + nf0.format(acc) + ' m';
@@ -274,7 +293,7 @@ function onPos(p) {
   zeroToHundred(cur, last);
   topSpeed(s);
   tripTick(cur, last);
-  lookupLimit(cur.lat, cur.lon);
+  if (!testMode) lookupLimit(cur.lat, cur.lon);
   last = cur;
 }
 
@@ -378,7 +397,7 @@ function finishRun(a, b) {
   zs.mode = 'done';
   zs.result = sec;
   zs.msg = 'Klaar. Sta stil voor nieuwe poging.';
-  if (records.best == null || sec < records.best) {
+  if (!testMode && (records.best == null || sec < records.best)) {
     records.best = sec;
     store.set('auto.records', records);
   }
@@ -402,7 +421,7 @@ setInterval(() => { if (zs.mode === 'running') drawZero(); }, 100);
 function topSpeed(s) {
   if (s < 400) {
     if (s > sessionTop) sessionTop = s;
-    if (s > records.top) { records.top = s; store.set('auto.records', records); }
+    if (!testMode && s > records.top) { records.top = s; store.set('auto.records', records); }
   }
   drawTop();
 }
@@ -611,7 +630,7 @@ function finishTrip(st) {
   const used = (active.startPct - st.pct) / 100 * settings.tank;
   const lGps = active.km * settings.cons / 100;
   const trip = {
-    date: active.start, dur: Date.now() - active.start, km: active.km,
+    date: active.start, dur: Date.now() - active.start, km: active.km, test: testMode,
     startPct: active.startPct, endPct: st.pct, startPhoto: startThumb, endPhoto: st.photo,
     price: settings.price, tank: settings.tank, cons: settings.cons,
     usedMeter: used, costMeter: used > 0 ? used * settings.price : null,
@@ -634,7 +653,7 @@ function renderHistory() {
   h.innerHTML = '<div class="panel"><h2>Vorige ritten</h2>' + trips.map(t => {
     const d = new Date(t.date).toLocaleString('nl-NL', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
     return '<div class="hist"><div class="info"><b>' + nf1.format(t.km) + ' km · ' + eur.format(t.costGps) + '</b>' +
-      '<div>' + d + ' · meter: ' + (t.costMeter == null ? '–' : eur.format(t.costMeter)) + '</div></div>' +
+      '<div>' + d + (t.test ? ' · test' : '') + ' · meter: ' + (t.costMeter == null ? '–' : eur.format(t.costMeter)) + '</div></div>' +
       (t.startPhoto ? '<img src="' + t.startPhoto + '" alt="Start">' : '') +
       (t.endPhoto ? '<img src="' + t.endPhoto + '" alt="Einde">' : '') + '</div>';
   }).join('') + '</div>';
@@ -670,10 +689,66 @@ $('#clrTrips').addEventListener('click', () => {
   trips = []; store.del('auto.trips'); renderHistory();
 });
 
+/* ---------- Testmodus (zonder auto) ---------- */
+let sim = null, simTimer = null;
+
+function applyTestLimit() {
+  if (!testMode) return;
+  const v = $('#tLimit').value;
+  limit = v === 'none' ? null : +v;
+  roadName = 'Testweg';
+  limitOk = true;
+  drawLimit();
+}
+function simTick() {
+  if (!sim) return;
+  const now = Date.now();
+  let v = sim.speed;
+  if (sim.script) {
+    const sc = sim.script, t = (now - sc.t0) / 1000;
+    v = t < sc.wait ? 0 : Math.min(sc.vmax, 3.6 * sc.acc * (t - sc.wait));
+    $('#tSpeed').value = Math.round(v); $('#tSpeedOut').textContent = Math.round(v);
+    if (v >= sc.vmax) { sim.speed = sc.vmax; sim.script = null; }
+  }
+  const dt = (now - sim.t) / 1000; sim.t = now;
+  const d = (v / 3.6) * dt, h = sim.heading * Math.PI / 180;
+  sim.lat += d * Math.cos(h) / 111320;
+  sim.lon += d * Math.sin(h) / (111320 * Math.cos(sim.lat * Math.PI / 180));
+  onPos({coords: {speed: v / 3.6, heading: v > 0 ? sim.heading : null, accuracy: 5, latitude: sim.lat, longitude: sim.lon}, timestamp: now});
+}
+function setTest(on) {
+  testMode = on;
+  clearInterval(simTimer); sim = null;
+  $('#testPanel').hidden = !on;
+  last = null; kmh = 0; sessionTop = 0;
+  zs.mode = 'wait'; zs.msg = 'Sta stil om te starten'; zs.result = null;
+  if (on) {
+    sim = {lat: 52.0, lon: 5.0, speed: 0, heading: +$('#tHead').value, script: null, t: Date.now()};
+    $('#tSpeed').value = 0; $('#tSpeedOut').textContent = '0';
+    $('#dot').className = 'dot ok'; $('#gpsText').textContent = 'Testmodus';
+    $('#gpsHelp').hidden = true;
+    applyTestLimit();
+    simTimer = setInterval(simTick, 1000);
+    simTick();
+    show('meter');
+  } else {
+    limit = undefined; roadName = ''; lq = {t: 0, lat: 0, lon: 0};
+    $('#dot').className = 'dot'; $('#gpsText').textContent = 'GPS zoeken…';
+  }
+  drawSpeed(); drawLimit(); drawZero(); drawTop();
+}
+$('#sTest').value = '0';
+$('#sTest').addEventListener('change', e => setTest(e.target.value === '1'));
+$('#tSpeed').addEventListener('input', e => { if (!sim) return; sim.script = null; sim.speed = +e.target.value; $('#tSpeedOut').textContent = e.target.value; });
+$('#tHead').addEventListener('input', e => { if (sim) sim.heading = +e.target.value; $('#tHeadOut').textContent = e.target.value; });
+$('#tLimit').addEventListener('change', applyTestLimit);
+$('#tRun').addEventListener('click', () => { if (!sim) return; sim.speed = 0; sim.script = {t0: Date.now(), wait: 3, acc: 4.5, vmax: 140}; });
+$('#tStop').addEventListener('click', () => { if (!sim) return; sim.script = null; sim.speed = 0; $('#tSpeed').value = 0; $('#tSpeedOut').textContent = '0'; });
+
 /* ---------- Start ---------- */
 buildCompass(); drawZero(); drawTop(); drawLimit(); renderTrip();
 if ('geolocation' in navigator) {
-  navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
+  navigator.geolocation.watchPosition(p => { if (!testMode) onPos(p); }, e => { if (!testMode) onErr(e); }, {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
 } else {
   $('#gpsText').textContent = 'Geen GPS in deze browser';
 }
