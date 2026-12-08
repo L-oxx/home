@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="nl">
 <head>
@@ -62,6 +63,12 @@ body.alarm .stats{background:#7A0F08}
 body.alarm .cap{color:#fff;font-weight:600}
 body.alarm .spd,body.alarm .spd.over{color:#fff}
 body.alarm .unit{color:#ffd9d4}
+body.warn{background:#D97706}
+body.warn nav{background:#8A4B05;border-top-color:#F0A040}
+body.warn .cap{color:#fff;font-weight:700;font-size:20px}
+body.warn .spd,body.warn .spd.over{color:#fff}
+body.warn .unit{color:#FFE8CC}
+body.warn .gps,body.alarm .gps{color:#fff}
 @media (prefers-reduced-motion:no-preference){
   body.alarm{animation:pulse .7s ease-in-out infinite alternate}
 }
@@ -137,7 +144,10 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
       <label class="f"><span>Richting: <b id="tHeadOut">0</b>°</span><input id="tHead" type="range" min="0" max="359" step="1" value="0"></label>
       <label class="f"><span>Limiet op de weg</span>
         <select id="tLimit"><option value="30">30</option><option value="50" selected>50</option><option value="60">60</option><option value="80">80</option><option value="100">100</option><option value="130">130</option><option value="none">Geen limiet (?)</option></select></label>
-      <button class="btn" id="tRun">Test 0–100 (automatisch)</button>
+      <label class="f"><span>Nieuwe limiet voor de wissel-test</span>
+        <select id="tNext"><option value="30">30</option><option value="50">50</option><option value="60">60</option><option value="80" selected>80</option><option value="100">100</option><option value="130">130</option></select></label>
+      <button class="btn" id="tChange">Test limietwissel (oranje, tune, respijt, alarm)</button>
+      <button class="btn" id="tRun" style="margin-top:8px">Test 0–100 (automatisch)</button>
       <button class="btn" id="tStop" style="margin-top:8px">Stilstaan</button>
     </div>
   </section>
@@ -183,6 +193,12 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
         <select id="sAlarm"><option value="1">Aan</option><option value="0">Uit</option></select></label>
       <label class="f"><span>Te snel vanaf (km/u boven de limiet)</span><small>Bij 5 gaat het alarm af op 5 km/u boven het bord.</small>
         <input id="sMargin" type="number" inputmode="numeric" step="1" min="0"></label>
+      <label class="f"><span>Vooruitkijken naar limietwissel</span><small>Oranje scherm als de limiet op de weg voor je verandert. Zodra hij echt verandert hoor je een zachte tune, en daarna krijg je even respijt voordat het rode alarm weer kan afgaan.</small>
+        <select id="sAhead"><option value="1">Aan</option><option value="0">Uit</option></select></label>
+      <label class="f"><span>Vooruitkijken (meter)</span><small>Tussen 50 en 150. Op 130 km/u is 100 m maar ongeveer 3 seconden.</small>
+        <input id="sLook" type="number" inputmode="numeric" step="10" min="50" max="150"></label>
+      <label class="f"><span>Respijt na limietwissel (seconden)</span><small>Zo lang blijft het rode alarm uit na een nieuwe lagere limiet.</small>
+        <input id="sGrace" type="number" inputmode="numeric" step="1" min="0" max="15"></label>
       <button class="btn" id="testBeep">Test piep</button>
     </div>
     <div class="panel">
@@ -221,7 +237,7 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 
-let settings = Object.assign({tank: 50, price: 2.10, cons: 7.0, set: false, alarm: true, margin: 5}, store.get('auto.settings', {}));
+let settings = Object.assign({tank: 50, price: 2.10, cons: 7.0, set: false, alarm: true, margin: 5, ahead: true, look: 100, grace: 4}, store.get('auto.settings', {}));
 let records = Object.assign({best: null, top: 0}, store.get('auto.records', {}));
 let trips = store.get('auto.trips', []);
 let active = store.get('auto.active', null);
@@ -288,20 +304,20 @@ function onPos(p) {
   if (s >= 5) {
     let h = c.heading;
     if (h == null || isNaN(h)) h = (last && dist(last.lat, last.lon, cur.lat, cur.lon) > 3) ? bearing(last.lat, last.lon, cur.lat, cur.lon) : null;
-    if (h != null) { heading = h; drawCompass(); }
+    if (h != null) { heading = h; hdgKnown = true; drawCompass(); }
   }
   setGps(cur.acc);
   drawSpeed();
   zeroToHundred(cur, last);
   topSpeed(s);
   tripTick(cur, last);
-  if (!testMode) lookupLimit(cur.lat, cur.lon);
+  if (!testMode) roadStep(cur);
   last = cur;
 }
 
 /* ---------- Snelheid tonen ---------- */
 const CX = 200, CY = 200, MAXV = 240;
-let heading = 0, ringAngle = 0, alarm = false, alarmTimer = null, actx = null;
+let heading = 0, hdgKnown = false, ringAngle = 0, alarm = false, warn = false, alarmTimer = null, actx = null;
 const ang = v => -135 + 270 * Math.min(Math.max(v, 0), MAXV) / MAXV;
 const pt = (r, a) => [(CX + r * Math.sin(a * Math.PI / 180)).toFixed(1), (CY - r * Math.cos(a * Math.PI / 180)).toFixed(1)];
 
@@ -341,15 +357,36 @@ function beep() {
     o.start(t); o.stop(t + 0.25);
   } catch (e) {}
 }
-function checkAlarm() {
-  const m = settings.margin;
-  const on = !!settings.alarm && typeof limit === 'number' && (alarm ? kmh >= limit + m - 2 : kmh >= limit + m);
-  if (on === alarm) return;
-  alarm = on;
-  document.body.classList.toggle('alarm', on);
-  clearInterval(alarmTimer);
-  if (on) { beep(); alarmTimer = setInterval(beep, 1100); }
+function chime(kind) {      // zachte tune bij een echte limietwissel
+  if (!actx) return;
+  try {
+    const t0 = actx.currentTime, notes = kind === 'up' ? [660, 880] : [880, 660];
+    notes.forEach((f, i) => {
+      const o = actx.createOscillator(), g = actx.createGain(), t = t0 + i * 0.2;
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.3, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+      o.connect(g); g.connect(actx.destination);
+      o.start(t); o.stop(t + 0.35);
+    });
+  } catch (e) {}
+}
+function checkWarn() {
+  const on = !alarm && (aheadActive() || (graceActive() && typeof limit === 'number' && kmh > limit));
+  if (on !== warn) { warn = on; document.body.classList.toggle('warn', on); }
   $('#cap').textContent = capText();
+}
+function checkAlarm() {
+  const m = settings.margin, canStart = Date.now() >= graceUntil;
+  const on = !!settings.alarm && typeof limit === 'number' && (alarm ? kmh >= limit + m - 2 : (canStart && kmh >= limit + m));
+  if (on !== alarm) {
+    alarm = on;
+    document.body.classList.toggle('alarm', on);
+    clearInterval(alarmTimer);
+    if (on) { beep(); alarmTimer = setInterval(beep, 1100); }
+  }
+  checkWarn();
 }
 
 function drawSpeed() {
@@ -433,10 +470,20 @@ function drawTop() {
 }
 $('#topReset').addEventListener('click', () => { sessionTop = 0; drawTop(); });
 
-/* ---------- Snelheidslimiet (OpenStreetMap) ---------- */
-let limit, roadName = '', limitOk = true, busy = false, lq = {t: 0, lat: 0, lon: 0};
-const NL = {'NL:urban': 50, 'NL:rural': 80, 'NL:motorway': 130, 'NL:trunk': 100, 'NL:living_street': 15, 'NL:woonerf': 15};
+/* ---------- Snelheidslimiet + vooruitkijken (OpenStreetMap) ---------- */
+let limit, roadName = '', limitOk = true, lastErr = '';
+let net = null, netBusy = false, netTry = 0, netBackoff = 0, netFails = 0;
+let aheadInfo = null, aheadSeenAt = 0, graceUntil = 0, candLimit, candCount = 0, prevMatch = null, missCount = 0;
+const HW = 'motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
+const ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter'
+];
+let epStart = 0;
 
+/* NET-BEGIN */
+const NL = {'NL:urban': 50, 'NL:rural': 80, 'NL:motorway': 130, 'NL:trunk': 100, 'NL:living_street': 15, 'NL:woonerf': 15};
 function parseOne(v) {
   if (!v) return null;
   v = String(v).trim();
@@ -446,62 +493,241 @@ function parseOne(v) {
   m = v.match(/^(\d+)$/);
   return m ? +m[1] : null;
 }
-function parseMax(t) { return parseOne(t.maxspeed) ?? parseOne(t['source:maxspeed']); }
-
-function segDist(a, b, k, m) {
-  const ax = a.lon * k * m, ay = a.lat * m, bx = b.lon * k * m, by = b.lat * m;
-  const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
-  let t = L ? -(ax * dx + ay * dy) / L : 0;
-  t = Math.max(0, Math.min(1, t));
-  return Math.hypot(ax + t * dx, ay + t * dy);
+function limitFor(w, dir) {
+  const t = w.tags;
+  const d = dir === 1 ? t['maxspeed:forward'] : dir === -1 ? t['maxspeed:backward'] : null;
+  const v = parseOne(d);
+  if (v != null) return v;
+  const a = parseOne(t.maxspeed);
+  return a != null ? a : parseOne(t['source:maxspeed']);
 }
-function nearest(els, lat, lon) {
-  const k = Math.cos(lat * Math.PI / 180), m = 111320;
-  let best = null, bd = 1e9;
-  for (const w of els) {
-    if (!w.geometry || !w.tags) continue;
-    const g = w.geometry.map(p => ({lat: p.lat - lat, lon: p.lon - lon}));
-    let d = 1e9;
-    for (let i = 0; i < g.length - 1; i++) d = Math.min(d, segDist(g[i], g[i + 1], k, m));
-    if (w.tags.highway === 'service') d += 8;
-    if (d < bd) { bd = d; best = w; }
+function onewayOf(t) {
+  const o = t.oneway;
+  if (o === 'yes' || o === 'true' || o === '1') return 1;
+  if (o === '-1' || o === 'reverse') return -1;
+  if (o === 'no') return 0;
+  if (t.junction === 'roundabout' || t.highway === 'motorway' || t.highway === 'motorway_link') return 1;
+  return 0;
+}
+function buildNet(elements, lat0, lon0) {
+  const k = Math.cos(lat0 * Math.PI / 180), m = 111320;
+  const ways = [], idx = new Map();
+  for (const e of elements) {
+    if (!e.geometry || !e.tags || e.geometry.length < 2) continue;
+    const p = e.geometry.map(g => ({x: (g.lon - lon0) * k * m, y: (g.lat - lat0) * m, key: g.lat.toFixed(7) + ',' + g.lon.toFixed(7)}));
+    const w = {id: e.id, tags: e.tags, p, oneway: onewayOf(e.tags)};
+    ways.push(w);
+    p.forEach((pt, i) => {
+      let a = idx.get(pt.key);
+      if (!a) { a = []; idx.set(pt.key, a); }
+      a.push({w, k: i});
+    });
+  }
+  return {lat0, lon0, k, m, ways, idx};
+}
+const brg = (ax, ay, bx, by) => (Math.atan2(bx - ax, by - ay) * 180 / Math.PI + 360) % 360;
+const adiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+function toXY(lat, lon) { return {x: (lon - net.lon0) * net.k * net.m, y: (lat - net.lat0) * net.m}; }
+function scan(P, idx, step, minLen) {
+  let j = idx, acc = 0;
+  while (j + step >= 0 && j + step < P.length && acc < minLen) {
+    j += step;
+    acc += Math.hypot(P[j].x - P[j - step].x, P[j].y - P[j - step].y);
+  }
+  return P[j];
+}
+/* Op welke weg zit ik? Telt afstand en of de weg dezelfde kant op loopt als ik rijd. */
+function matchWay(px, py, hdg) {
+  const perWay = new Map();
+  for (const w of net.ways) {
+    const P = w.p;
+    for (let i = 0; i < P.length - 1; i++) {
+      const ax = P[i].x, ay = P[i].y, bx = P[i + 1].x, by = P[i + 1].y;
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+      let t = L2 ? ((px - ax) * dx + (py - ay) * dy) / L2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const cx = ax + t * dx, cy = ay + t * dy, d = Math.hypot(px - cx, py - cy);
+      if (d > 40) continue;
+      let dir = 0, cost = d;
+      if (hdg != null) {
+        const df = adiff(hdg, brg(ax, ay, bx, by));
+        dir = df <= 90 ? 1 : -1;
+        cost += (dir === 1 ? df : 180 - df) * 0.3;
+        if ((w.oneway === 1 && dir === -1) || (w.oneway === -1 && dir === 1)) cost += 40;
+      }
+      if (w.tags.highway === 'service') cost += 8;
+      const c = perWay.get(w.id);
+      if (!c || cost < c.cost) perWay.set(w.id, {w, i, t, dir, d, cost, cx, cy});
+    }
+  }
+  let best = null;
+  for (const c of perWay.values()) if (!best || c.cost < best.cost) best = c;
+  if (!best) return null;
+  if (prevMatch) {                      // niet heen en weer springen bij kruispunten
+    const keep = perWay.get(prevMatch.w.id);
+    if (keep && keep.cost <= best.cost + 8) best = keep;
   }
   return best;
 }
-async function lookupLimit(lat, lon) {
-  const now = Date.now();
-  if (busy || now - lq.t < 5000 || (lq.lat && dist(lq.lat, lq.lon, lat, lon) < 40)) return;
-  busy = true; lq = {t: now, lat, lon};
-  const ctl = new AbortController();
-  const to = setTimeout(() => ctl.abort(), 9000);
+/* Einde van mijn weg: welke weg is de doorgaande weg (en niet de afslag)? */
+function pickNext(w, e, inBear) {
+  const node = w.p[e], list = net.idx.get(node.key) || [];
+  let best = null;
+  for (const it of list) {
+    const W = it.w, k = it.k;
+    if (W === w) continue;
+    for (const d of [1, -1]) {
+      if (k + d < 0 || k + d >= W.p.length) continue;
+      if ((W.oneway === 1 && d === -1) || (W.oneway === -1 && d === 1)) continue;
+      const q = scan(W.p, k, d, 8);
+      if (q === W.p[k]) continue;
+      const dev = adiff(inBear, brg(node.x, node.y, q.x, q.y));
+      if (dev > 50) continue;           // te scherp = afslag
+      let score = dev;
+      const same = (W.tags.ref && W.tags.ref === w.tags.ref) || (W.tags.name && W.tags.name === w.tags.name);
+      if (same) score -= 25;
+      if (W.tags.highway === w.tags.highway) score -= 8;
+      if (W.tags.highway === 'service') score += 30;
+      if (/_link$/.test(W.tags.highway) && !/_link$/.test(w.tags.highway)) score += 20;
+      if (!best || score < best.score) best = {w: W, k, dir: d, score};
+    }
+  }
+  return best;
+}
+/* Loop L meter vooruit over de doorgaande weg. Geeft de eerste limietwissel terug (of null). */
+function lookahead(m, L) {
+  let w = m.w, dir = m.dir, travelled = 0, x = m.cx, y = m.cy;
+  let idx = dir === 1 ? m.i + 1 : m.i;
+  let cur = limitFor(w, dir);
+  if (cur == null && typeof limit === 'number') cur = limit;
+  for (let hop = 0; hop < 5; hop++) {
+    const P = w.p;
+    while (idx >= 0 && idx < P.length) {
+      const seg = Math.hypot(P[idx].x - x, P[idx].y - y);
+      if (travelled + seg >= L) return null;
+      travelled += seg; x = P[idx].x; y = P[idx].y; idx += dir;
+    }
+    const e = dir === 1 ? P.length - 1 : 0, node = P[e];
+    const q = scan(P, e, -dir, 8);
+    const nx = pickNext(w, e, brg(q.x, q.y, node.x, node.y));
+    if (!nx) return null;
+    const nl = limitFor(nx.w, nx.dir);
+    if (nl != null && cur != null && nl !== cur) return {limit: nl, dist: Math.round(travelled)};
+    if (nl != null) cur = nl;
+    w = nx.w; dir = nx.dir; idx = nx.k + nx.dir; x = node.x; y = node.y;
+  }
+  return null;
+}
+/* NET-END */
+
+/* Overpass met drie servers: als de eerste traag is of weigert, probeert hij de volgende. */
+function overpass(q) {
+  return new Promise((resolve, reject) => {
+    let done = false, launched = 0, failed = 0;
+    const ctls = [], codes = [], timers = [], total = ENDPOINTS.length;
+    const finish = (fn, v) => {
+      if (done) return;
+      done = true;
+      timers.forEach(clearTimeout);
+      ctls.forEach(c => { try { c.abort(); } catch (e) {} });
+      fn(v);
+    };
+    const launch = () => {
+      if (done || launched >= total) return;
+      const n = launched++, ep = ENDPOINTS[(epStart + n) % total];
+      const ctl = new AbortController(); ctls.push(ctl);
+      timers.push(setTimeout(() => ctl.abort(), 12000));
+      fetch(ep, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal: ctl.signal})
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(j => { epStart = (epStart + n) % total; finish(resolve, j); })
+        .catch(e => {
+          if (done) return;
+          codes.push(e && e.name === 'AbortError' ? 'time-out' : e && e.name === 'SyntaxError' ? 'ongeldig antwoord' : (e && e.message) || 'fout');
+          failed++;
+          if (failed >= total) finish(reject, new Error(codes.join(', ')));
+          else launch();
+        });
+    };
+    launch();
+    timers.push(setTimeout(launch, 2500), setTimeout(launch, 5000));
+  });
+}
+async function fetchNet(lat, lon) {
+  netBusy = true;
   try {
-    const q = '[out:json][timeout:8];way(around:30,' + lat + ',' + lon + ')["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"];out tags geom;';
-    const r = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      body: 'data=' + encodeURIComponent(q),
-      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-      signal: ctl.signal
-    });
-    if (!r.ok) throw new Error('http ' + r.status);
-    const j = await r.json();
-    const best = nearest(j.elements || [], lat, lon);
-    if (best) { limit = parseMax(best.tags); roadName = best.tags.ref || best.tags.name || ''; }
-    else { limit = null; roadName = ''; }
-    limitOk = true;
+    const q = '[out:json][timeout:12];way(around:400,' + lat.toFixed(6) + ',' + lon.toFixed(6) + ')["highway"~"^(' + HW + ')$"];out tags geom;';
+    const j = await overpass(q);
+    net = buildNet(j.elements || [], lat, lon);
+    limitOk = true; lastErr = ''; netFails = 0; netBackoff = 0;
   } catch (e) {
-    limitOk = false;
-    lq.lat = 0; lq.lon = 0;
+    limitOk = false; lastErr = e.message || 'fout';
+    netFails++; netBackoff = Date.now() + Math.min(4000 * Math.pow(2, netFails - 1), 20000);
   } finally {
-    clearTimeout(to);
-    busy = false;
+    netBusy = false; netTry = Date.now();
     drawLimit();
   }
 }
+function maybeFetch(lat, lon, force) {
+  if (netBusy) return;
+  const now = Date.now();
+  if (!force && (now < netBackoff || now - netTry < 3000)) return;
+  if (force || !net || dist(net.lat0, net.lon0, lat, lon) > 200) fetchNet(lat, lon);
+}
+
+function aheadActive() { return !!settings.ahead && !!aheadInfo && Date.now() - aheadSeenAt < 2500; }
+function graceActive() { return Date.now() < graceUntil; }
+
+function onLimitChanged(o, n) {
+  if (!settings.ahead) return;
+  chime(n > o ? 'up' : 'down');
+  graceUntil = Date.now() + settings.grace * 1000;
+  aheadInfo = null; aheadSeenAt = 0;
+  setTimeout(() => { checkAlarm(); }, settings.grace * 1000 + 60);
+}
+function proposeLimit(val) {
+  if (limit === undefined) { limit = val; drawLimit(); return; }
+  if (val === limit) { candCount = 0; return; }
+  const predicted = !!aheadInfo && aheadInfo.limit === val;
+  if (val === candLimit) candCount++; else { candLimit = val; candCount = 1; }
+  if (candCount >= 2 || predicted) {
+    const old = limit;
+    limit = val; candCount = 0;
+    if (typeof old === 'number' && typeof val === 'number') onLimitChanged(old, val);
+    drawLimit();
+  }
+}
+/* Elke GPS-meting: op welke weg zit ik en wat komt er 100 m verder? */
+function roadStep(cur) {
+  maybeFetch(cur.lat, cur.lon, false);
+  if (!net) return;
+  const p = toXY(cur.lat, cur.lon);
+  const m = matchWay(p.x, p.y, hdgKnown ? heading : null);
+  if (!m) {
+    aheadInfo = null; prevMatch = null;
+    if (++missCount >= 8) { roadName = ''; proposeLimit(null); }
+    return;
+  }
+  prevMatch = m; missCount = 0;
+  roadName = m.w.tags.ref || m.w.tags.name || '';
+  proposeLimit(limitFor(m.w, m.dir));
+  const a = (settings.ahead && m.dir !== 0) ? lookahead(m, settings.look) : null;
+  if (a) { aheadInfo = a; aheadSeenAt = Date.now(); } else aheadInfo = null;
+}
+
+function errText() {
+  if (navigator.onLine === false) return 'Geen internet. Tik op het bord om opnieuw te proberen.';
+  return 'Kaartserver reageert niet' + (lastErr ? ' (' + lastErr + ')' : '') + '. Tik op het bord om opnieuw te proberen.';
+}
 function capText() {
   if (alarm) return 'Te snel! Limiet ' + limit + ' km/u';
-  if (typeof limit === 'number') return limitOk ? roadName : 'Geen internet. Limiet kan verouderd zijn.';
+  if (aheadActive()) return 'Snelheid kan veranderen naar ' + aheadInfo.limit;
+  if (graceActive() && typeof limit === 'number' && kmh > limit) return 'Nieuwe limiet ' + limit + '. Rem af.';
+  if (typeof limit === 'number') {
+    const stale = !limitOk && !testMode && (!net || (last && dist(net.lat0, net.lon0, last.lat, last.lon) > 300));
+    return stale ? 'Kaartdata laden mislukt (' + lastErr + ')' : roadName;
+  }
   if (limit === null) return (roadName ? roadName + ': ' : '') + 'geen limiet in de kaart';
-  return limitOk ? 'Limiet wordt opgezocht…' : 'Geen internet voor de limiet';
+  return limitOk ? 'Limiet wordt opgezocht…' : errText();
 }
 function drawLimit() {
   const sign = $('#sign'), num = $('#signNum');
@@ -677,6 +903,13 @@ $('#sMargin').addEventListener('input', e => {
   const v = parseFloat(String(e.target.value).replace(',', '.'));
   if (v >= 0) { settings.margin = v; store.set('auto.settings', settings); }
 });
+$('#sAhead').value = settings.ahead ? '1' : '0';
+$('#sLook').value = settings.look;
+$('#sGrace').value = settings.grace;
+$('#sAhead').addEventListener('change', e => { settings.ahead = e.target.value === '1'; store.set('auto.settings', settings); if (!settings.ahead) aheadInfo = null; checkWarn(); });
+$('#sLook').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v >= 50 && v <= 150) { settings.look = v; store.set('auto.settings', settings); } });
+$('#sGrace').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v >= 0 && v <= 15) { settings.grace = v; store.set('auto.settings', settings); } });
+$('#sign').addEventListener('click', () => { if (!testMode && last) { netBackoff = 0; maybeFetch(last.lat, last.lon, true); } });
 $('#testBeep').addEventListener('click', () => {
   unlockAudio();
   if (actx) actx.resume().then(beep, beep);
@@ -692,7 +925,7 @@ $('#clrTrips').addEventListener('click', () => {
 });
 
 /* ---------- Testmodus (zonder auto) ---------- */
-let sim = null, simTimer = null;
+let sim = null, simTimer = null, testAhead = null, testChangeTimer = null;
 
 function applyTestLimit() {
   if (!testMode) return;
@@ -705,6 +938,7 @@ function applyTestLimit() {
 function simTick() {
   if (!sim) return;
   const now = Date.now();
+  if (testAhead) { aheadInfo = {limit: testAhead.limit, dist: 90}; aheadSeenAt = now; }
   let v = sim.speed;
   if (sim.script) {
     const sc = sim.script, t = (now - sc.t0) / 1000;
@@ -720,6 +954,7 @@ function simTick() {
 }
 function setTest(on) {
   testMode = on;
+  clearTimeout(testChangeTimer); testAhead = null; aheadInfo = null; graceUntil = 0;
   clearInterval(simTimer); sim = null;
   $('#testPanel').hidden = !on;
   last = null; kmh = 0; sessionTop = 0;
@@ -734,7 +969,7 @@ function setTest(on) {
     simTick();
     show('meter');
   } else {
-    limit = undefined; roadName = ''; lq = {t: 0, lat: 0, lon: 0};
+    limit = undefined; roadName = ''; net = null; prevMatch = null; hdgKnown = false; limitOk = true; lastErr = ''; netBackoff = 0;
     $('#dot').className = 'dot'; $('#gpsText').textContent = 'GPS zoeken…';
   }
   drawSpeed(); drawLimit(); drawZero(); drawTop();
@@ -746,6 +981,23 @@ $('#tHead').addEventListener('input', e => { if (sim) sim.heading = +e.target.va
 $('#tLimit').addEventListener('change', applyTestLimit);
 $('#tRun').addEventListener('click', () => { if (!sim) return; sim.speed = 0; sim.script = {t0: Date.now(), wait: 3, acc: 4.5, vmax: 140}; });
 $('#tStop').addEventListener('click', () => { if (!sim) return; sim.script = null; sim.speed = 0; $('#tSpeed').value = 0; $('#tSpeedOut').textContent = '0'; });
+
+$('#tChange').addEventListener('click', () => {
+  if (!sim || typeof limit !== 'number') return;
+  const x = +$('#tNext').value;
+  if (x === limit) return;
+  clearTimeout(testChangeTimer);
+  testAhead = {limit: x};
+  aheadInfo = {limit: x, dist: 90}; aheadSeenAt = Date.now();
+  drawSpeed();
+  testChangeTimer = setTimeout(() => {
+    testAhead = null;
+    const old = limit; limit = x;
+    $('#tLimit').value = String(x);
+    onLimitChanged(old, x);
+    drawLimit();
+  }, 4000);
+});
 
 /* ---------- Start ---------- */
 buildCompass(); drawZero(); drawTop(); drawLimit(); renderTrip();
