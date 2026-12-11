@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="nl">
 <head>
@@ -56,6 +55,7 @@ nav button[aria-current="true"]{color:var(--amber);border-top-color:var(--amber)
 .tbig{font:600 84px/1 var(--num);font-variant-numeric:tabular-nums;margin:4px 0 6px}
 #zeroStat.run .tbig{color:var(--amber)}
 .hint.go{color:var(--good)}
+.diag{white-space:pre-wrap;font:13px/1.45 ui-monospace,Menlo,monospace;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px;word-break:break-word}
 label.f input[type=range]{padding:0;border:0;background:none;height:36px;accent-color:var(--amber)}
 body.alarm{background:#C21A10}
 body.alarm nav{background:#8F0F08;border-top-color:#E0584D}
@@ -202,6 +202,13 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
       <button class="btn" id="testBeep">Test piep</button>
     </div>
     <div class="panel">
+      <h2>Kaartbron</h2>
+      <label class="f"><span>Waar komen de limieten vandaan?</span><small>Automatisch probeert OpenStreetMap en de officiële limieten van Rijkswaterstaat (RWS) en neemt wie het eerst antwoordt. De RWS-gegevens zijn gratis en staan voor alle wegen in Nederland, maar kloppen in 30-zones soms niet.</small>
+        <select id="sSource"><option value="auto">Automatisch</option><option value="osm">Alleen OpenStreetMap</option><option value="rws">Alleen Rijkswaterstaat</option></select></label>
+      <button class="btn" id="testSrc">Test kaartbronnen</button>
+      <div class="diag" id="diag">Tik op de knop om te zien welke bron nu werkt.</div>
+    </div>
+    <div class="panel">
       <h2>Testmodus</h2>
       <label class="f"><span>Testen zonder auto</span><small>GPS wordt genegeerd en je bedient snelheid, richting en limiet zelf op het tabblad Limiet. Records worden dan niet opgeslagen. Bij het opnieuw laden van de pagina staat dit weer uit.</small>
         <select id="sTest"><option value="0">Uit</option><option value="1">Aan</option></select></label>
@@ -237,7 +244,7 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 
-let settings = Object.assign({tank: 50, price: 2.10, cons: 7.0, set: false, alarm: true, margin: 5, ahead: true, look: 100, grace: 4}, store.get('auto.settings', {}));
+let settings = Object.assign({tank: 50, price: 2.10, cons: 7.0, set: false, alarm: true, margin: 5, ahead: true, look: 100, grace: 4, source: 'auto'}, store.get('auto.settings', {}));
 let records = Object.assign({best: null, top: 0}, store.get('auto.records', {}));
 let trips = store.get('auto.trips', []);
 let active = store.get('auto.active', null);
@@ -474,13 +481,16 @@ $('#topReset').addEventListener('click', () => { sessionTop = 0; drawTop(); });
 let limit, roadName = '', limitOk = true, lastErr = '';
 let net = null, netBusy = false, netTry = 0, netBackoff = 0, netFails = 0;
 let aheadInfo = null, aheadSeenAt = 0, graceUntil = 0, candLimit, candCount = 0, prevMatch = null, missCount = 0;
-const HW = 'motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
-const ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter'
+const HW = 'motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
+const RADIUS = 350;
+const SOURCES = [
+  {name: 'OSM 1', kind: 'osm', url: 'https://overpass-api.de/api/interpreter'},
+  {name: 'RWS',   kind: 'rws', url: 'https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR/maximum_snelheden_wegen/FeatureServer/0/query'},
+  {name: 'OSM 2', kind: 'osm', url: 'https://overpass.private.coffee/api/interpreter'},
+  {name: 'OSM 3', kind: 'osm', url: 'https://overpass.kumi.systems/api/interpreter'},
+  {name: 'OSM 4', kind: 'osm', url: 'https://overpass.openstreetmap.fr/api/interpreter'}
 ];
-let epStart = 0;
+let srcStart = 0, lastSrc = '';
 
 /* NET-BEGIN */
 const NL = {'NL:urban': 50, 'NL:rural': 80, 'NL:motorway': 130, 'NL:trunk': 100, 'NL:living_street': 15, 'NL:woonerf': 15};
@@ -620,11 +630,60 @@ function lookahead(m, L) {
 }
 /* NET-END */
 
-/* Overpass met drie servers: als de eerste traag is of weigert, probeert hij de volgende. */
-function overpass(q) {
+/* Kaartdata ophalen: OpenStreetMap (Overpass, 4 servers) en de officiële limieten van Rijkswaterstaat.
+   Ze worden na elkaar gestart; wie het eerst een bruikbaar antwoord geeft wint. */
+function srcList() {
+  const sel = settings.source;
+  const l = SOURCES.filter(x => sel === 'auto' || (sel === 'osm' ? x.kind === 'osm' : x.kind === 'rws'));
+  return l.length ? l : SOURCES;
+}
+function parseRws(j) {
+  if (j && j.error) throw new Error('fout: ' + (j.error.message || j.error.code));
+  const out = [];
+  (j.features || []).forEach((f, i) => {
+    const a = f.attributes || {};
+    let v = null;
+    for (const k of Object.keys(a)) {
+      if (/^(maxshd|omschr|maxsnelheid|max_snelheid|maximumsnelheid)$/i.test(k)) { v = parseOne(a[k]); if (v != null) break; }
+    }
+    if (v == null) return;                       // onbekend of niet voor auto's (fietspad e.d.)
+    ((f.geometry && f.geometry.paths) || []).forEach((p, n) => {
+      if (p.length < 2) return;
+      out.push({id: 'r' + i + '_' + n, tags: {highway: 'road', maxspeed: String(v)}, geometry: p.map(c => ({lon: c[0], lat: c[1]}))});
+    });
+  });
+  return out;
+}
+async function fetchOne(src, lat, lon, signal) {
+  let r;
+  if (src.kind === 'osm') {
+    const q = '[out:json][timeout:10];way(around:' + RADIUS + ',' + lat.toFixed(6) + ',' + lon.toFixed(6) + ')["highway"~"^(' + HW + ')$"];out tags geom qt;';
+    r = await fetch(src.url, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal});
+  } else {
+    const dLat = RADIUS / 111320, dLon = RADIUS / (111320 * Math.cos(lat * Math.PI / 180));
+    const box = [lon - dLon, lat - dLat, lon + dLon, lat + dLat].map(x => x.toFixed(6)).join('%2C');
+    r = await fetch(src.url + '?where=1%3D1&geometry=' + box + '&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&outSR=4326&f=json', {signal});
+  }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const txt = await r.text();
+  let j;
+  try { j = JSON.parse(txt); }
+  catch (e) { throw new Error('ongeldig antwoord: ' + txt.slice(0, 70).replace(/\s+/g, ' ')); }
+  let els;
+  if (src.kind === 'osm') {
+    els = j.elements || [];
+    if (!els.length && j.remark) throw new Error('server: ' + String(j.remark).slice(0, 70));
+  } else {
+    els = parseRws(j);
+  }
+  if (!els.length) throw new Error('geen wegen gevonden');
+  return els;
+}
+function fetchData(lat, lon) {
+  const list = srcList();
   return new Promise((resolve, reject) => {
     let done = false, launched = 0, failed = 0;
-    const ctls = [], codes = [], timers = [], total = ENDPOINTS.length;
+    const ctls = [], errs = [], timers = [], total = list.length;
     const finish = (fn, v) => {
       if (done) return;
       done = true;
@@ -634,31 +693,29 @@ function overpass(q) {
     };
     const launch = () => {
       if (done || launched >= total) return;
-      const n = launched++, ep = ENDPOINTS[(epStart + n) % total];
+      const n = launched++, src = list[(srcStart + n) % total];
       const ctl = new AbortController(); ctls.push(ctl);
       timers.push(setTimeout(() => ctl.abort(), 12000));
-      fetch(ep, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal: ctl.signal})
-        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(j => { epStart = (epStart + n) % total; finish(resolve, j); })
+      fetchOne(src, lat, lon, ctl.signal)
+        .then(els => { srcStart = (srcStart + n) % total; finish(resolve, {els, src}); })
         .catch(e => {
           if (done) return;
-          codes.push(e && e.name === 'AbortError' ? 'time-out' : e && e.name === 'SyntaxError' ? 'ongeldig antwoord' : (e && e.message) || 'fout');
+          errs.push(src.name + ': ' + (e && e.name === 'AbortError' ? 'time-out' : (e && e.message) || 'fout'));
           failed++;
-          if (failed >= total) finish(reject, new Error(codes.join(', ')));
+          if (failed >= total) finish(reject, new Error(errs.join(' | ')));
           else launch();
         });
     };
     launch();
-    timers.push(setTimeout(launch, 2500), setTimeout(launch, 5000));
+    [2500, 5000, 7500, 10000].forEach(t => timers.push(setTimeout(launch, t)));
   });
 }
 async function fetchNet(lat, lon) {
   netBusy = true;
   try {
-    const q = '[out:json][timeout:12];way(around:400,' + lat.toFixed(6) + ',' + lon.toFixed(6) + ')["highway"~"^(' + HW + ')$"];out tags geom;';
-    const j = await overpass(q);
-    net = buildNet(j.elements || [], lat, lon);
-    limitOk = true; lastErr = ''; netFails = 0; netBackoff = 0;
+    const res = await fetchData(lat, lon);
+    net = buildNet(res.els, lat, lon);
+    lastSrc = res.src.name; limitOk = true; lastErr = ''; netFails = 0; netBackoff = 0;
   } catch (e) {
     limitOk = false; lastErr = e.message || 'fout';
     netFails++; netBackoff = Date.now() + Math.min(4000 * Math.pow(2, netFails - 1), 20000);
@@ -671,7 +728,25 @@ function maybeFetch(lat, lon, force) {
   if (netBusy) return;
   const now = Date.now();
   if (!force && (now < netBackoff || now - netTry < 3000)) return;
-  if (force || !net || dist(net.lat0, net.lon0, lat, lon) > 200) fetchNet(lat, lon);
+  if (force || !net || dist(net.lat0, net.lon0, lat, lon) > 150) fetchNet(lat, lon);
+}
+async function testSources() {
+  const out = $('#diag');
+  out.textContent = 'Bezig…';
+  const lat = last ? last.lat : 52.0907, lon = last ? last.lon : 5.1214;
+  const lines = [];
+  for (const src of SOURCES) {
+    const t0 = Date.now(), ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+    try {
+      const els = await fetchOne(src, lat, lon, ctl.signal);
+      lines.push(src.name + ': OK, ' + els.length + ' wegen, ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
+    } catch (e) {
+      lines.push(src.name + ': ' + (e.name === 'AbortError' ? 'time-out' : e.message));
+    }
+    clearTimeout(to);
+    out.textContent = lines.join('\n') + '\n…';
+  }
+  out.textContent = lines.join('\n') + (last ? '' : '\n(geen GPS: testlocatie Utrecht)');
 }
 
 function aheadActive() { return !!settings.ahead && !!aheadInfo && Date.now() - aheadSeenAt < 2500; }
@@ -716,7 +791,8 @@ function roadStep(cur) {
 
 function errText() {
   if (navigator.onLine === false) return 'Geen internet. Tik op het bord om opnieuw te proberen.';
-  return 'Kaartserver reageert niet' + (lastErr ? ' (' + lastErr + ')' : '') + '. Tik op het bord om opnieuw te proberen.';
+  const short = lastErr.split(' | ').map(x => x.slice(0, 48)).join(', ');
+  return 'Kaartdata laden mislukt (' + short + '). Tik op het bord om opnieuw te proberen.';
 }
 function capText() {
   if (alarm) return 'Te snel! Limiet ' + limit + ' km/u';
@@ -724,7 +800,7 @@ function capText() {
   if (graceActive() && typeof limit === 'number' && kmh > limit) return 'Nieuwe limiet ' + limit + '. Rem af.';
   if (typeof limit === 'number') {
     const stale = !limitOk && !testMode && (!net || (last && dist(net.lat0, net.lon0, last.lat, last.lon) > 300));
-    return stale ? 'Kaartdata laden mislukt (' + lastErr + ')' : roadName;
+    return stale ? 'Kaartdata laden mislukt' : roadName;
   }
   if (limit === null) return (roadName ? roadName + ': ' : '') + 'geen limiet in de kaart';
   return limitOk ? 'Limiet wordt opgezocht…' : errText();
@@ -910,6 +986,9 @@ $('#sAhead').addEventListener('change', e => { settings.ahead = e.target.value =
 $('#sLook').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v >= 50 && v <= 150) { settings.look = v; store.set('auto.settings', settings); } });
 $('#sGrace').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v >= 0 && v <= 15) { settings.grace = v; store.set('auto.settings', settings); } });
 $('#sign').addEventListener('click', () => { if (!testMode && last) { netBackoff = 0; maybeFetch(last.lat, last.lon, true); } });
+$('#sSource').value = settings.source;
+$('#sSource').addEventListener('change', e => { settings.source = e.target.value; store.set('auto.settings', settings); net = null; srcStart = 0; netBackoff = 0; });
+$('#testSrc').addEventListener('click', testSources);
 $('#testBeep').addEventListener('click', () => {
   unlockAudio();
   if (actx) actx.resume().then(beep, beep);
