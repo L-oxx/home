@@ -27,7 +27,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;color:var(--text);font:400 16px/1.4 var(--txt)}
-body{background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);transition:background-color .2s}
+body{background:var(--bg);display:flex;flex-direction:column;padding-top:max(env(safe-area-inset-top,0px),var(--navtop,0px));transition:background-color .2s}
 header{display:flex;justify-content:space-between;align-items:center;padding:8px 16px}
 header h1{font:600 22px/1 var(--num);margin:0;letter-spacing:.02em}
 .gps{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
@@ -69,6 +69,15 @@ body.warn .cap{color:#fff;font-weight:700;font-size:20px}
 body.warn .spd,body.warn .spd.over{color:#fff}
 body.warn .unit{color:#FFE8CC}
 body.warn .gps,body.alarm .gps{color:#fff}
+body.watch{background:#C9A100}
+body.watch nav{background:#7A6100;border-top-color:#E8C84A}
+body.watch .cap{color:#1a1400;font-weight:700;font-size:20px}
+body.watch .spd,body.watch .spd.over{color:#1a1400}
+body.watch .unit,body.watch .gps{color:#3d3000}
+body.watch header h1{color:#1a1400}
+body.navmode .sign{--d:min(70vw,26vh,300px)}
+body.navmode .cmp{width:min(22vw,10vh,90px)}
+#keep{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.02;pointer-events:none}
 @media (prefers-reduced-motion:no-preference){
   body.alarm{animation:pulse .7s ease-in-out infinite alternate}
 }
@@ -122,6 +131,7 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
 </style>
 </head>
 <body>
+<video id="keep" muted loop playsinline></video>
 <header>
   <h1>Autometer</h1>
   <div class="gps"><span class="dot" id="dot"></span><span id="gpsText">GPS zoeken…</span></div>
@@ -146,7 +156,9 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
         <select id="tLimit"><option value="30">30</option><option value="50" selected>50</option><option value="60">60</option><option value="80">80</option><option value="100">100</option><option value="130">130</option><option value="none">Geen limiet (?)</option></select></label>
       <label class="f"><span>Nieuwe limiet voor de wissel-test</span>
         <select id="tNext"><option value="30">30</option><option value="50">50</option><option value="60">60</option><option value="80" selected>80</option><option value="100">100</option><option value="130">130</option></select></label>
-      <button class="btn" id="tChange">Test limietwissel (oranje, tune, respijt, alarm)</button>
+      <label class="f"><span>Hoe zeker is de waarschuwing vooraf?</span>
+        <select id="tSure"><option value="0">Onzeker (geel)</option><option value="1">Zeker (oranje)</option></select></label>
+      <button class="btn" id="tChange">Test limietwissel (waarschuwing, tune, respijt, alarm)</button>
       <button class="btn" id="tRun" style="margin-top:8px">Test 0–100 (automatisch)</button>
       <button class="btn" id="tStop" style="margin-top:8px">Stilstaan</button>
     </div>
@@ -188,6 +200,13 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
         <input id="sCons" type="number" inputmode="decimal" step="0.1" min="0.1"></label>
     </div>
     <div class="panel">
+      <h2>Navigatie</h2>
+      <label class="f"><span>Ruimte vrijhouden voor de navigatiebalk</span><small>Als je navigatie aan hebt, staat er bovenaan een balk over de app heen. Met Aan schuift alles naar beneden, zodat het bord en de melding zichtbaar blijven.</small>
+        <select id="sNav"><option value="1">Aan</option><option value="0">Uit</option></select></label>
+      <label class="f"><span>Hoeveel ruimte (% van het scherm)</span><small>Standaard 24. Staat de balk nog over het bord, zet het dan hoger.</small>
+        <input id="sNavTop" type="number" inputmode="numeric" step="1" min="0" max="45"></label>
+    </div>
+    <div class="panel">
       <h2>Waarschuwing</h2>
       <label class="f"><span>Rood scherm en piep</span><small>Gaat af als je te hard rijdt. Tik na het openen één keer op het scherm, anders blijft het geluid uit. Staat de stilte-schakelaar van je iPhone aan, dan hoor je niets.</small>
         <select id="sAlarm"><option value="1">Aan</option><option value="0">Uit</option></select></label>
@@ -199,12 +218,18 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
         <input id="sLook" type="number" inputmode="numeric" step="10" min="50" max="150"></label>
       <label class="f"><span>Respijt na limietwissel (seconden)</span><small>Zo lang blijft het rode alarm uit na een nieuwe lagere limiet.</small>
         <input id="sGrace" type="number" inputmode="numeric" step="1" min="0" max="15"></label>
-      <button class="btn" id="testBeep">Test piep</button>
+      <label class="f"><span>Gesproken melding</span><small>Zegt bijvoorbeeld "Te snel. Limiet 50" en "Nieuwe limiet 30". Dat is duidelijker dan alleen een piep. Hoor je je navigatie niet meer goed, zet het dan op Uit.</small>
+        <select id="sSpeech"><option value="1">Aan</option><option value="0">Uit</option></select></label>
+      <label class="f"><span>Volume van de piepjes</span><small>Het telefoonvolume (media) bepaalt de rest.</small>
+        <select id="sVolume"><option value="0.6">Normaal</option><option value="0.85">Hard</option><option value="1">Maximaal</option></select></label>
+      <button class="btn" id="tbAlarm">Test: te snel</button>
+      <button class="btn" id="tbDown" style="margin-top:8px">Test: limiet gaat omlaag</button>
+      <button class="btn" id="tbUp" style="margin-top:8px">Test: limiet gaat omhoog</button>
     </div>
     <div class="panel">
       <h2>Kaartbron</h2>
-      <label class="f"><span>Waar komen de limieten vandaan?</span><small>Automatisch probeert OpenStreetMap en de officiële limieten van Rijkswaterstaat (RWS) en neemt wie het eerst antwoordt. De RWS-gegevens zijn gratis en staan voor alle wegen in Nederland, maar kloppen in 30-zones soms niet.</small>
-        <select id="sSource"><option value="auto">Automatisch</option><option value="osm">Alleen OpenStreetMap</option><option value="rws">Alleen Rijkswaterstaat</option></select></label>
+      <label class="f"><span>Waar komen de limieten vandaan?</span><small>Automatisch gebruikt drie bronnen tegelijk: PDOK (officieel, rijkswegen, met dag- en nachtlimiet), RWS (officieel, alle wegen in het NWB) en OpenStreetMap. Heeft OpenStreetMap geen limiet, dan vult de overheid aan. De RWS-gegevens kloppen in 30-zones soms niet.</small>
+        <select id="sSource"><option value="auto">Automatisch (alles)</option><option value="gov">Alleen overheid (PDOK en RWS)</option><option value="osm">Alleen OpenStreetMap</option></select></label>
       <button class="btn" id="testSrc">Test kaartbronnen</button>
       <div class="diag" id="diag">Tik op de knop om te zien welke bron nu werkt.</div>
     </div>
@@ -244,7 +269,7 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 
-let settings = Object.assign({tank: 50, price: 2.10, cons: 7.0, set: false, alarm: true, margin: 5, ahead: true, look: 100, grace: 4, source: 'auto'}, store.get('auto.settings', {}));
+let settings = Object.assign({tank: 50, price: 2.10, cons: 7.0, set: false, alarm: true, margin: 5, ahead: true, look: 100, grace: 4, source: 'auto', nav: true, navTop: 24, speech: true, volume: 1}, store.get('auto.settings', {}));
 let records = Object.assign({best: null, top: 0}, store.get('auto.records', {}));
 let trips = store.get('auto.trips', []);
 let active = store.get('auto.active', null);
@@ -266,6 +291,7 @@ function show(v) {
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
 
 /* ---------- Scherm aan houden ---------- */
+const KEEP_MP4 = 'data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAM2bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAmB0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAHYbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAKABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABg21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAUNzdGJsAAAAt3N0c2QAAAAAAAAAAQAAAKdhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALWF2Y0MBQsAe/+EAFmdCwB7aEJsBEAAAAwAQAAADAKDxYuoBAARozjyAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAFiAAABYgAAAAGHN0dHMAAAAAAAAAAQAAAAUAAAgAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAUAAAABAAAAKHN0c3oAAAAAAAAAAAAAAAUAAAKcAAAACgAAAAoAAAAKAAAACgAAABRzdGNvAAAAAAAAAAEAAANmAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2MC4xNi4xMDAAAAAIZnJlZQAAAsxtZGF0AAACegYF//923EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTAgcmVmPTEgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MToweDEgbWU9aGV4IHN1Ym1lPTIgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MCBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTAgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9MCB0aHJlYWRzPTEgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIHN0aXRjaGFibGU9MSBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTUgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD0xMCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAaZYiEBT///w9FAAEqvycnJ1111111111114AAAAAGQZogFPCMAAAABkGaQBTwjAAAAAZBmmAT8IwAAAAGQZqAEvCM';
 let wl = null;
 async function wake() {
   try {
@@ -275,8 +301,24 @@ async function wake() {
     }
   } catch (e) {}
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
-document.addEventListener('click', wake);
+function keepAwake() {          // 1) Wake Lock, 2) onzichtbaar videootje (werkt ook waar Wake Lock niet werkt)
+  wake();
+  try {
+    const v = $('#keep');
+    if (!v.src) v.src = KEEP_MP4;
+    if (v.paused) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  keepAwake();
+  if (!testMode) {
+    startGps();
+    Object.values(FAMS).forEach(F => { F.backoff = 0; F.tryAt = 0; });
+    if (last) maybeFetch(last.lat, last.lon, false);
+  }
+});
+['click', 'touchstart'].forEach(ev => document.addEventListener(ev, keepAwake, {passive: true}));
 wake();
 
 /* ---------- GPS ---------- */
@@ -324,7 +366,7 @@ function onPos(p) {
 
 /* ---------- Snelheid tonen ---------- */
 const CX = 200, CY = 200, MAXV = 240;
-let heading = 0, hdgKnown = false, ringAngle = 0, alarm = false, warn = false, alarmTimer = null, actx = null;
+let heading = 0, hdgKnown = false, ringAngle = 0, alarm = false, warn = false, watch = false, alarmTimer = null, alarmTick = 0, actx = null, aheadCand = null;
 const ang = v => -135 + 270 * Math.min(Math.max(v, 0), MAXV) / MAXV;
 const pt = (r, a) => [(CX + r * Math.sin(a * Math.PI / 180)).toFixed(1), (CY - r * Math.cos(a * Math.PI / 180)).toFixed(1)];
 
@@ -349,40 +391,78 @@ function unlockAudio() {
   try {
     if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
     if (actx && actx.state === 'suspended') actx.resume();
+    if (!speechReady && 'speechSynthesis' in window) {
+      speechReady = true;
+      const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u);
+    }
   } catch (e) {}
 }
+let speechReady = false;
 ['click', 'touchstart'].forEach(ev => document.addEventListener(ev, unlockAudio, {passive: true}));
-function beep() {
+function outNode() {           // mastervolume + compressor: harder en vollediger geluid
+  if (!actx) return null;
+  if (!actx._out) {
+    const c = actx.createDynamicsCompressor(); c.threshold.value = -20; c.ratio.value = 8;
+    const g = actx.createGain(); g.connect(c); c.connect(actx.destination);
+    actx._out = g;
+  }
+  actx._out.gain.value = Math.min(1, Math.max(0.2, +settings.volume || 1));
+  return actx._out;
+}
+function tone(f, t, dur, type, gain) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.02);
+  g.gain.setValueAtTime(gain, t + dur * 0.55);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(outNode());
+  o.start(t); o.stop(t + dur + 0.05);
+}
+function beep() {               // te snel: scherp dubbel piepje
   if (!actx) return;
   try {
-    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
-    o.type = 'square'; o.frequency.value = 1000;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.35, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-    o.connect(g); g.connect(actx.destination);
-    o.start(t); o.stop(t + 0.25);
+    const t = actx.currentTime;
+    tone(880, t, 0.16, 'square', 0.6);
+    tone(1175, t + 0.22, 0.2, 'square', 0.6);
   } catch (e) {}
 }
-function chime(kind) {      // zachte tune bij een echte limietwissel
+function chime(kind) {          // limiet verandert: zachte, langere tune omhoog of omlaag
   if (!actx) return;
   try {
-    const t0 = actx.currentTime, notes = kind === 'up' ? [660, 880] : [880, 660];
+    const t0 = actx.currentTime + 0.02;
+    const notes = kind === 'up' ? [523.25, 659.25, 783.99] : [783.99, 659.25, 523.25];
     notes.forEach((f, i) => {
-      const o = actx.createOscillator(), g = actx.createGain(), t = t0 + i * 0.2;
-      o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.3, t + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
-      o.connect(g); g.connect(actx.destination);
-      o.start(t); o.stop(t + 0.35);
+      const t = t0 + i * 0.28, d = i === 2 ? 0.9 : 0.5;
+      tone(f, t, d, 'triangle', 0.8);
+      tone(f * 2, t, d, 'sine', 0.25);
     });
   } catch (e) {}
 }
+function speak(text) {
+  if (!settings.speech || !('speechSynthesis' in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'nl-NL'; u.rate = 1; u.volume = 1;
+    const v = speechSynthesis.getVoices().find(x => /^nl/i.test(x.lang));
+    if (v) u.voice = v;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function aheadLevel() { return aheadActive() ? (aheadInfo.sure ? 2 : 1) : 0; }   // 1 = geel (onzeker), 2 = oranje (zeker)
 function checkWarn() {
-  const on = !alarm && (aheadActive() || (graceActive() && typeof limit === 'number' && kmh > limit));
-  if (on !== warn) { warn = on; document.body.classList.toggle('warn', on); }
+  const lv = aheadLevel();
+  const orange = !alarm && (lv === 2 || (graceActive() && typeof limit === 'number' && kmh > limit));
+  const yellow = !alarm && !orange && lv === 1;
+  if (orange !== warn) { warn = orange; document.body.classList.toggle('warn', orange); }
+  if (yellow !== watch) { watch = yellow; document.body.classList.toggle('watch', yellow); }
   $('#cap').textContent = capText();
+}
+function alarmCycle() {
+  beep();
+  if (alarmTick % 6 === 0) setTimeout(() => { if (alarm) speak('Te snel. Limiet ' + limit); }, 500);
+  alarmTick++;
 }
 function checkAlarm() {
   const m = settings.margin, canStart = Date.now() >= graceUntil;
@@ -391,7 +471,7 @@ function checkAlarm() {
     alarm = on;
     document.body.classList.toggle('alarm', on);
     clearInterval(alarmTimer);
-    if (on) { beep(); alarmTimer = setInterval(beep, 1100); }
+    if (on) { alarmTick = 0; alarmCycle(); alarmTimer = setInterval(alarmCycle, 1400); }
   }
   checkWarn();
 }
@@ -479,20 +559,39 @@ $('#topReset').addEventListener('click', () => { sessionTop = 0; drawTop(); });
 
 /* ---------- Snelheidslimiet + vooruitkijken (OpenStreetMap) ---------- */
 let limit, roadName = '', limitOk = true, lastErr = '';
-let net = null, netBusy = false, netTry = 0, netBackoff = 0, netFails = 0;
+let net = null;
 let aheadInfo = null, aheadSeenAt = 0, graceUntil = 0, candLimit, candCount = 0, prevMatch = null, missCount = 0;
 const HW = 'motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
-const RADIUS = 350;
+const RADIUS = 450;
 const SOURCES = [
-  {name: 'OSM 1', kind: 'osm', url: 'https://overpass-api.de/api/interpreter'},
-  {name: 'RWS',   kind: 'rws', url: 'https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR/maximum_snelheden_wegen/FeatureServer/0/query'},
-  {name: 'OSM 2', kind: 'osm', url: 'https://overpass.private.coffee/api/interpreter'},
-  {name: 'OSM 3', kind: 'osm', url: 'https://overpass.kumi.systems/api/interpreter'},
-  {name: 'OSM 4', kind: 'osm', url: 'https://overpass.openstreetmap.fr/api/interpreter'}
+  {name: 'PDOK',  kind: 'pdok', url: 'https://api.pdok.nl/rws/weggegevens/ogc/v1/collections/wegvak_max_snelheden/items'},
+  {name: 'RWS',   kind: 'rws',  url: 'https://geo.rijkswaterstaat.nl/arcgis/rest/services/GDR/maximum_snelheden_wegen/FeatureServer/0/query'},
+  {name: 'OSM 1', kind: 'osm',  url: 'https://overpass-api.de/api/interpreter'},
+  {name: 'OSM 2', kind: 'osm',  url: 'https://overpass.private.coffee/api/interpreter'},
+  {name: 'OSM 3', kind: 'osm',  url: 'https://overpass.kumi.systems/api/interpreter'},
+  {name: 'OSM 4', kind: 'osm',  url: 'https://overpass.openstreetmap.fr/api/interpreter'}
 ];
-let srcStart = 0, lastSrc = '';
+const LABEL = {pdok: 'PDOK', rws: 'RWS', osm: 'OSM'};
+const PRI = ['pdok', 'osm', 'rws'];     // bij gelijke kans wint: Rijkswegen (PDOK), dan OSM, dan RWS
+const mkFam = () => ({net: null, busy: false, tryAt: 0, backoff: 0, fails: 0, err: '', start: 0, prev: null});
+const FAMS = {pdok: mkFam(), rws: mkFam(), osm: mkFam()};
+let srcStatus = {}, lastKey = '';
 
 /* NET-BEGIN */
+let hourOverride = null;
+function nlHour() {
+  if (hourOverride != null) return hourOverride;
+  try { return Number(new Intl.DateTimeFormat('en-GB', {hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Amsterdam'}).format(new Date())); }
+  catch (e) { return new Date().getHours(); }
+}
+function pickSpeed(list) {
+  const h = nlHour();
+  for (const x of list) {
+    if (x.from == null || x.to == null) return x.v;
+    if (x.from < x.to ? (h >= x.from && h < x.to) : (h >= x.from || h < x.to)) return x.v;
+  }
+  return list.length ? list[0].v : null;
+}
 const NL = {'NL:urban': 50, 'NL:rural': 80, 'NL:motorway': 130, 'NL:trunk': 100, 'NL:living_street': 15, 'NL:woonerf': 15};
 function parseOne(v) {
   if (!v) return null;
@@ -504,6 +603,7 @@ function parseOne(v) {
   return m ? +m[1] : null;
 }
 function limitFor(w, dir) {
+  if (w.speeds) return pickSpeed(w.speeds);
   const t = w.tags;
   const d = dir === 1 ? t['maxspeed:forward'] : dir === -1 ? t['maxspeed:backward'] : null;
   const v = parseOne(d);
@@ -525,7 +625,7 @@ function buildNet(elements, lat0, lon0) {
   for (const e of elements) {
     if (!e.geometry || !e.tags || e.geometry.length < 2) continue;
     const p = e.geometry.map(g => ({x: (g.lon - lon0) * k * m, y: (g.lat - lat0) * m, key: g.lat.toFixed(7) + ',' + g.lon.toFixed(7)}));
-    const w = {id: e.id, tags: e.tags, p, oneway: onewayOf(e.tags)};
+    const w = {id: e.id, tags: e.tags, p, oneway: onewayOf(e.tags), speeds: e.speeds};
     ways.push(w);
     p.forEach((pt, i) => {
       let a = idx.get(pt.key);
@@ -630,12 +730,12 @@ function lookahead(m, L) {
 }
 /* NET-END */
 
-/* Kaartdata ophalen: OpenStreetMap (Overpass, 4 servers) en de officiële limieten van Rijkswaterstaat.
-   Ze worden na elkaar gestart; wie het eerst een bruikbaar antwoord geeft wint. */
-function srcList() {
+/* Kaartdata ophalen uit drie families die tegelijk lopen:
+   PDOK = officiële limieten van de rijkswegen (met dag/nacht), RWS = officiële limieten van alle wegen (NWB),
+   OSM = OpenStreetMap (vier servers). Per positie kiezen we de beste die een limiet heeft. */
+function activeFams() {
   const sel = settings.source;
-  const l = SOURCES.filter(x => sel === 'auto' || (sel === 'osm' ? x.kind === 'osm' : x.kind === 'rws'));
-  return l.length ? l : SOURCES;
+  return sel === 'osm' ? ['osm'] : sel === 'gov' ? ['pdok', 'rws'] : ['pdok', 'rws', 'osm'];
 }
 function parseRws(j) {
   if (j && j.error) throw new Error('fout: ' + (j.error.message || j.error.code));
@@ -654,33 +754,51 @@ function parseRws(j) {
   });
   return out;
 }
+function parsePdok(j) {
+  const groups = new Map();
+  for (const f of (j.features || [])) {
+    const pr = f.properties || {}, g = f.geometry, v = parseOne(pr.omschr);
+    if (v == null || !g) continue;
+    const lines = g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : [];
+    for (const ln of lines) {
+      if (!ln || ln.length < 2) continue;
+      const key = ln[0].join(',') + '|' + ln[ln.length - 1].join(',') + '|' + ln.length;
+      let e = groups.get(key);
+      if (!e) {
+        e = {id: 'p' + groups.size, tags: {highway: 'road'}, geometry: ln.map(c => ({lon: c[0], lat: c[1]})), speeds: []};
+        groups.set(key, e);
+      }
+      e.speeds.push({v, from: pr.begintijd == null ? null : +pr.begintijd, to: pr.eindtijd == null ? null : +pr.eindtijd});
+    }
+  }
+  return [...groups.values()];
+}
 async function fetchOne(src, lat, lon, signal) {
+  const dLat = RADIUS / 111320, dLon = RADIUS / (111320 * Math.cos(lat * Math.PI / 180));
+  const box = [lon - dLon, lat - dLat, lon + dLon, lat + dLat].map(x => x.toFixed(6));
   let r;
   if (src.kind === 'osm') {
     const q = '[out:json][timeout:10];way(around:' + RADIUS + ',' + lat.toFixed(6) + ',' + lon.toFixed(6) + ')["highway"~"^(' + HW + ')$"];out tags geom qt;';
     r = await fetch(src.url, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal});
+  } else if (src.kind === 'pdok') {
+    r = await fetch(src.url + '?f=json&limit=1000&bbox=' + box.join(','), {signal});
   } else {
-    const dLat = RADIUS / 111320, dLon = RADIUS / (111320 * Math.cos(lat * Math.PI / 180));
-    const box = [lon - dLon, lat - dLat, lon + dLon, lat + dLat].map(x => x.toFixed(6)).join('%2C');
-    r = await fetch(src.url + '?where=1%3D1&geometry=' + box + '&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&outSR=4326&f=json', {signal});
+    r = await fetch(src.url + '?where=1%3D1&geometry=' + box.join('%2C') + '&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&outSR=4326&f=json', {signal});
   }
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const txt = await r.text();
   let j;
   try { j = JSON.parse(txt); }
   catch (e) { throw new Error('ongeldig antwoord: ' + txt.slice(0, 70).replace(/\s+/g, ' ')); }
-  let els;
   if (src.kind === 'osm') {
-    els = j.elements || [];
+    const els = j.elements || [];
     if (!els.length && j.remark) throw new Error('server: ' + String(j.remark).slice(0, 70));
-  } else {
-    els = parseRws(j);
+    return els;
   }
-  if (!els.length) throw new Error('geen wegen gevonden');
-  return els;
+  return src.kind === 'pdok' ? parsePdok(j) : parseRws(j);
 }
-function fetchData(lat, lon) {
-  const list = srcList();
+function fetchData(key, lat, lon) {
+  const list = SOURCES.filter(x => x.kind === key), F = FAMS[key];
   return new Promise((resolve, reject) => {
     let done = false, launched = 0, failed = 0;
     const ctls = [], errs = [], timers = [], total = list.length;
@@ -693,11 +811,11 @@ function fetchData(lat, lon) {
     };
     const launch = () => {
       if (done || launched >= total) return;
-      const n = launched++, src = list[(srcStart + n) % total];
+      const n = launched++, src = list[(F.start + n) % total];
       const ctl = new AbortController(); ctls.push(ctl);
       timers.push(setTimeout(() => ctl.abort(), 12000));
       fetchOne(src, lat, lon, ctl.signal)
-        .then(els => { srcStart = (srcStart + n) % total; finish(resolve, {els, src}); })
+        .then(els => { F.start = (F.start + n) % total; finish(resolve, els); })
         .catch(e => {
           if (done) return;
           errs.push(src.name + ': ' + (e && e.name === 'AbortError' ? 'time-out' : (e && e.message) || 'fout'));
@@ -707,28 +825,33 @@ function fetchData(lat, lon) {
         });
     };
     launch();
-    [2500, 5000, 7500, 10000].forEach(t => timers.push(setTimeout(launch, t)));
+    [2500, 5000, 7500].forEach(t => timers.push(setTimeout(launch, t)));
   });
 }
-async function fetchNet(lat, lon) {
-  netBusy = true;
+async function fetchFam(key, lat, lon) {
+  const F = FAMS[key];
+  F.busy = true;
   try {
-    const res = await fetchData(lat, lon);
-    net = buildNet(res.els, lat, lon);
-    lastSrc = res.src.name; limitOk = true; lastErr = ''; netFails = 0; netBackoff = 0;
+    F.net = buildNet(await fetchData(key, lat, lon), lat, lon);
+    F.err = ''; F.fails = 0; F.backoff = 0;
   } catch (e) {
-    limitOk = false; lastErr = e.message || 'fout';
-    netFails++; netBackoff = Date.now() + Math.min(4000 * Math.pow(2, netFails - 1), 20000);
+    F.err = e.message || 'fout';
+    F.fails++; F.backoff = Date.now() + Math.min(4000 * Math.pow(2, F.fails - 1), 20000);
   } finally {
-    netBusy = false; netTry = Date.now();
+    F.busy = false; F.tryAt = Date.now();
+    limitOk = activeFams().some(k => FAMS[k].net);
+    if (!testMode && last) roadStep(last);
     drawLimit();
   }
 }
 function maybeFetch(lat, lon, force) {
-  if (netBusy) return;
   const now = Date.now();
-  if (!force && (now < netBackoff || now - netTry < 3000)) return;
-  if (force || !net || dist(net.lat0, net.lon0, lat, lon) > 150) fetchNet(lat, lon);
+  for (const key of activeFams()) {
+    const F = FAMS[key];
+    if (F.busy) continue;
+    if (!force && (now < F.backoff || now - F.tryAt < 3000)) continue;
+    if (force || !F.net || dist(F.net.lat0, F.net.lon0, lat, lon) > 250) fetchFam(key, lat, lon);
+  }
 }
 async function testSources() {
   const out = $('#diag');
@@ -746,7 +869,7 @@ async function testSources() {
     clearTimeout(to);
     out.textContent = lines.join('\n') + '\n…';
   }
-  out.textContent = lines.join('\n') + (last ? '' : '\n(geen GPS: testlocatie Utrecht)');
+  out.textContent = lines.join('\n') + '\n(PDOK heeft alleen rijkswegen: 0 wegen is normaal op een gewone straat)' + (last ? '' : '\n(geen GPS: testlocatie Utrecht)');
 }
 
 function aheadActive() { return !!settings.ahead && !!aheadInfo && Date.now() - aheadSeenAt < 2500; }
@@ -755,8 +878,9 @@ function graceActive() { return Date.now() < graceUntil; }
 function onLimitChanged(o, n) {
   if (!settings.ahead) return;
   chime(n > o ? 'up' : 'down');
+  setTimeout(() => speak(n < o ? 'Nieuwe limiet ' + n : 'Limiet ' + n), 1300);
   graceUntil = Date.now() + settings.grace * 1000;
-  aheadInfo = null; aheadSeenAt = 0;
+  aheadInfo = null; aheadSeenAt = 0; aheadCand = null;
   setTimeout(() => { checkAlarm(); }, settings.grace * 1000 + 60);
 }
 function proposeLimit(val) {
@@ -774,36 +898,84 @@ function proposeLimit(val) {
 /* Elke GPS-meting: op welke weg zit ik en wat komt er 100 m verder? */
 function roadStep(cur) {
   maybeFetch(cur.lat, cur.lon, false);
-  if (!net) return;
-  const p = toXY(cur.lat, cur.lon);
-  const m = matchWay(p.x, p.y, hdgKnown ? heading : null);
-  if (!m) {
-    aheadInfo = null; prevMatch = null;
-    if (++missCount >= 8) { roadName = ''; proposeLimit(null); }
+  const hdg = hdgKnown ? heading : null, cands = [];
+  srcStatus = {};
+  for (const key of activeFams()) {
+    const F = FAMS[key];
+    if (!F.net) { srcStatus[key] = F.err ? '✗' : '…'; continue; }
+    net = F.net; prevMatch = F.prev;
+    const p = toXY(cur.lat, cur.lon);
+    const m = matchWay(p.x, p.y, hdg);
+    F.prev = m;
+    if (!m) { srcStatus[key] = '–'; continue; }
+    const lim = limitFor(m.w, m.dir);
+    srcStatus[key] = lim == null ? '?' : '✓';
+    cands.push({key, m, lim, cost: m.cost, net: F.net});
+  }
+  const withLim = cands.filter(c => c.lim != null);
+  let best = null;
+  if (withLim.length) {
+    const minCost = Math.min(...withLim.map(c => c.cost));
+    best = withLim.filter(c => c.cost <= minCost + 12).sort((a, b) => PRI.indexOf(a.key) - PRI.indexOf(b.key))[0];
+  }
+  const named = cands.find(c => c.key === 'osm' && (c.m.w.tags.ref || c.m.w.tags.name));
+  const nm = named ? (named.m.w.tags.ref || named.m.w.tags.name) : '';
+  if (!best) {
+    aheadInfo = null;
+    const loading = activeFams().some(k => !FAMS[k].net && !FAMS[k].err);
+    if (!loading && ++missCount >= 3) { roadName = nm; proposeLimit(null); drawLimit(); }
     return;
   }
-  prevMatch = m; missCount = 0;
-  roadName = m.w.tags.ref || m.w.tags.name || '';
-  proposeLimit(limitFor(m.w, m.dir));
-  const a = (settings.ahead && m.dir !== 0) ? lookahead(m, settings.look) : null;
-  if (a) { aheadInfo = a; aheadSeenAt = Date.now(); } else aheadInfo = null;
+  missCount = 0; lastKey = best.key;
+  roadName = nm || best.m.w.tags.ref || best.m.w.tags.name || '';
+  proposeLimit(best.lim);
+  net = best.net;
+  // Vooruitkijken: elke bron kijkt mee. Eén bron = geel (onzeker). Twee bronnen eens, of dichtbij = oranje (zeker).
+  const L = Math.min(200, Math.max(settings.look, kmh / 3.6 * 4));
+  const minAll = Math.min(...cands.map(c => c.cost));
+  const preds = [];
+  if (settings.ahead) {
+    for (const c of cands) {
+      if (c.m.dir === 0 || c.cost > minAll + 12) continue;
+      net = c.net;
+      const a = lookahead(c.m, L);
+      if (a) preds.push({key: c.key, limit: a.limit, dist: a.dist});
+    }
+  }
+  net = best.net;
+  if (preds.length) {
+    preds.sort((x, y) => PRI.indexOf(x.key) - PRI.indexOf(y.key));
+    const pr = preds[0], agree = preds.filter(x => x.limit === pr.limit).length;
+    const sure = agree >= 2 || pr.dist <= 40;
+    if (aheadCand && aheadCand.limit === pr.limit) aheadCand.n++; else aheadCand = {limit: pr.limit, n: 1};
+    if (aheadCand.n >= 2 || sure) { aheadInfo = {limit: pr.limit, dist: pr.dist, sure}; aheadSeenAt = Date.now(); }
+    else aheadInfo = null;
+  } else { aheadCand = null; aheadInfo = null; }
 }
 
+function netsFailed() { const a = activeFams(); return a.every(k => !FAMS[k].net && FAMS[k].err); }
 function errText() {
   if (navigator.onLine === false) return 'Geen internet. Tik op het bord om opnieuw te proberen.';
-  const short = lastErr.split(' | ').map(x => x.slice(0, 48)).join(', ');
-  return 'Kaartdata laden mislukt (' + short + '). Tik op het bord om opnieuw te proberen.';
+  const parts = activeFams().filter(k => FAMS[k].err).map(k => LABEL[k] + ': ' + FAMS[k].err.split(' | ').map(x => x.slice(0, 40)).join(', '));
+  return 'Kaartdata laden mislukt (' + parts.join(' | ') + '). Tik op het bord om opnieuw te proberen.';
 }
+function srcSummary() { return activeFams().map(k => LABEL[k] + ' ' + (srcStatus[k] || '…')).join(', '); }
 function capText() {
   if (alarm) return 'Te snel! Limiet ' + limit + ' km/u';
-  if (aheadActive()) return 'Snelheid kan veranderen naar ' + aheadInfo.limit;
+  if (aheadActive()) {
+    const a = aheadInfo;
+    if (!a.sure) return 'Let op: limiet kan veranderen naar ' + a.limit;
+    return 'Limiet verandert naar ' + a.limit + (a.dist >= 20 ? ' over ±' + (Math.round(a.dist / 10) * 10) + ' m' : '');
+  }
   if (graceActive() && typeof limit === 'number' && kmh > limit) return 'Nieuwe limiet ' + limit + '. Rem af.';
   if (typeof limit === 'number') {
-    const stale = !limitOk && !testMode && (!net || (last && dist(net.lat0, net.lon0, last.lat, last.lon) > 300));
-    return stale ? 'Kaartdata laden mislukt' : roadName;
+    if (testMode) return roadName;
+    const covered = activeFams().some(k => FAMS[k].net && last && dist(FAMS[k].net.lat0, FAMS[k].net.lon0, last.lat, last.lon) < 420);
+    if (!covered) return 'Kaartdata laden mislukt';
+    return (roadName ? roadName + ' · ' : '') + (LABEL[lastKey] || '');
   }
-  if (limit === null) return (roadName ? roadName + ': ' : '') + 'geen limiet in de kaart';
-  return limitOk ? 'Limiet wordt opgezocht…' : errText();
+  if (limit === null) return (roadName ? roadName + ': ' : '') + 'geen limiet bekend (' + srcSummary() + ')';
+  return netsFailed() ? errText() : 'Limiet wordt opgezocht (' + srcSummary() + ')';
 }
 function drawLimit() {
   const sign = $('#sign'), num = $('#signNum');
@@ -985,14 +1157,28 @@ $('#sGrace').value = settings.grace;
 $('#sAhead').addEventListener('change', e => { settings.ahead = e.target.value === '1'; store.set('auto.settings', settings); if (!settings.ahead) aheadInfo = null; checkWarn(); });
 $('#sLook').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v >= 50 && v <= 150) { settings.look = v; store.set('auto.settings', settings); } });
 $('#sGrace').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v >= 0 && v <= 15) { settings.grace = v; store.set('auto.settings', settings); } });
-$('#sign').addEventListener('click', () => { if (!testMode && last) { netBackoff = 0; maybeFetch(last.lat, last.lon, true); } });
+$('#sign').addEventListener('click', () => { if (!testMode && last) { Object.values(FAMS).forEach(F => { F.backoff = 0; F.tryAt = 0; }); maybeFetch(last.lat, last.lon, true); } });
 $('#sSource').value = settings.source;
-$('#sSource').addEventListener('change', e => { settings.source = e.target.value; store.set('auto.settings', settings); net = null; srcStart = 0; netBackoff = 0; });
+$('#sSource').addEventListener('change', e => { settings.source = e.target.value; store.set('auto.settings', settings); Object.values(FAMS).forEach(F => Object.assign(F, mkFam())); srcStatus = {}; });
 $('#testSrc').addEventListener('click', testSources);
-$('#testBeep').addEventListener('click', () => {
-  unlockAudio();
-  if (actx) actx.resume().then(beep, beep);
-});
+function applyNav() {
+  const on = !!settings.nav && settings.navTop > 0;
+  document.documentElement.style.setProperty('--navtop', on ? settings.navTop + 'vh' : '0px');
+  document.body.classList.toggle('navmode', on);
+}
+$('#sNav').value = settings.nav ? '1' : '0';
+$('#sNavTop').value = settings.navTop;
+$('#sNav').addEventListener('change', e => { settings.nav = e.target.value === '1'; store.set('auto.settings', settings); applyNav(); });
+$('#sNavTop').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v >= 0 && v <= 45) { settings.navTop = v; store.set('auto.settings', settings); applyNav(); } });
+$('#sSpeech').value = settings.speech ? '1' : '0';
+$('#sVolume').value = String(settings.volume);
+if ($('#sVolume').value !== String(settings.volume)) $('#sVolume').value = '1';
+$('#sSpeech').addEventListener('change', e => { settings.speech = e.target.value === '1'; store.set('auto.settings', settings); });
+$('#sVolume').addEventListener('change', e => { settings.volume = +e.target.value; store.set('auto.settings', settings); });
+const soundTest = fn => () => { unlockAudio(); if (actx) actx.resume().then(fn, fn); };
+$('#tbAlarm').addEventListener('click', soundTest(() => { beep(); setTimeout(() => speak('Te snel. Limiet 50'), 500); }));
+$('#tbDown').addEventListener('click', soundTest(() => { chime('down'); setTimeout(() => speak('Nieuwe limiet 30'), 1300); }));
+$('#tbUp').addEventListener('click', soundTest(() => { chime('up'); setTimeout(() => speak('Limiet 80'), 1300); }));
 $('#clrRec').addEventListener('click', () => {
   if (!confirm('Alle records wissen?')) return;
   records = {best: null, top: 0}; store.set('auto.records', records);
@@ -1017,7 +1203,7 @@ function applyTestLimit() {
 function simTick() {
   if (!sim) return;
   const now = Date.now();
-  if (testAhead) { aheadInfo = {limit: testAhead.limit, dist: 90}; aheadSeenAt = now; }
+  if (testAhead) { aheadInfo = {limit: testAhead.limit, dist: 90, sure: $('#tSure').value === '1'}; aheadSeenAt = now; }
   let v = sim.speed;
   if (sim.script) {
     const sc = sim.script, t = (now - sc.t0) / 1000;
@@ -1033,7 +1219,7 @@ function simTick() {
 }
 function setTest(on) {
   testMode = on;
-  clearTimeout(testChangeTimer); testAhead = null; aheadInfo = null; graceUntil = 0;
+  clearTimeout(testChangeTimer); testAhead = null; aheadInfo = null; aheadCand = null; graceUntil = 0;
   clearInterval(simTimer); sim = null;
   $('#testPanel').hidden = !on;
   last = null; kmh = 0; sessionTop = 0;
@@ -1048,7 +1234,7 @@ function setTest(on) {
     simTick();
     show('meter');
   } else {
-    limit = undefined; roadName = ''; net = null; prevMatch = null; hdgKnown = false; limitOk = true; lastErr = ''; netBackoff = 0;
+    limit = undefined; roadName = ''; Object.values(FAMS).forEach(F => Object.assign(F, mkFam())); net = null; prevMatch = null; hdgKnown = false; limitOk = true; srcStatus = {};
     $('#dot').className = 'dot'; $('#gpsText').textContent = 'GPS zoeken…';
   }
   drawSpeed(); drawLimit(); drawZero(); drawTop();
@@ -1067,7 +1253,7 @@ $('#tChange').addEventListener('click', () => {
   if (x === limit) return;
   clearTimeout(testChangeTimer);
   testAhead = {limit: x};
-  aheadInfo = {limit: x, dist: 90}; aheadSeenAt = Date.now();
+  aheadInfo = {limit: x, dist: 90, sure: $('#tSure').value === '1'}; aheadSeenAt = Date.now();
   drawSpeed();
   testChangeTimer = setTimeout(() => {
     testAhead = null;
@@ -1079,12 +1265,22 @@ $('#tChange').addEventListener('click', () => {
 });
 
 /* ---------- Start ---------- */
+applyNav();
 buildCompass(); drawZero(); drawTop(); drawLimit(); renderTrip();
-if ('geolocation' in navigator) {
-  navigator.geolocation.watchPosition(p => { if (!testMode) onPos(p); }, e => { if (!testMode) onErr(e); }, {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
-} else {
-  $('#gpsText').textContent = 'Geen GPS in deze browser';
+let gpsId = null, gpsAt = 0;
+function startGps() {
+  if (!('geolocation' in navigator)) { $('#gpsText').textContent = 'Geen GPS in deze browser'; return; }
+  if (gpsId != null) { try { navigator.geolocation.clearWatch(gpsId); } catch (e) {} }
+  gpsId = navigator.geolocation.watchPosition(
+    p => { gpsAt = Date.now(); if (!testMode) onPos(p); },
+    e => { if (!testMode) onErr(e); },
+    {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
 }
+startGps();
+setInterval(() => {            // GPS viel stil? Dan opnieuw starten.
+  if (testMode || document.visibilityState !== 'visible') return;
+  if (gpsAt && Date.now() - gpsAt > 12000) { gpsAt = Date.now(); startGps(); $('#gpsText').textContent = 'GPS opnieuw…'; $('#dot').className = 'dot ok'; }
+}, 5000);
 })();
 </script>
 </body>
