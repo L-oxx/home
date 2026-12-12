@@ -1,1 +1,31 @@
+name: Verkeersmeldingen
 
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: verkeer
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Data ophalen en omzetten
+        run: python scripts/update_events.py
+      - name: Opslaan
+        run: |
+          git config user.name "autometer-bot"
+          git config user.email "autometer-bot@users.noreply.github.com"
+          git add data/events.json
+          git diff --cached --quiet || (git commit -m "Verkeersmeldingen bijgewerkt" && git push)
