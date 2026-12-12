@@ -75,6 +75,11 @@ body.watch .cap{color:#1a1400;font-weight:700;font-size:20px}
 body.watch .spd,body.watch .spd.over{color:#1a1400}
 body.watch .unit,body.watch .gps{color:#3d3000}
 body.watch header h1{color:#1a1400}
+body.notice{background:#1B5FA8}
+body.notice nav{background:#0F3A6B;border-top-color:#5B9BE0}
+body.notice .cap{color:#fff;font-weight:700;font-size:20px}
+body.notice .spd,body.notice .spd.over{color:#fff}
+body.notice .unit,body.notice .gps{color:#D5E6FA}
 body.navmode .sign{--d:min(70vw,26vh,300px)}
 body.navmode .cmp{width:min(22vw,10vh,90px)}
 #keep{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.02;pointer-events:none}
@@ -159,6 +164,7 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
       <label class="f"><span>Hoe zeker is de waarschuwing vooraf?</span>
         <select id="tSure"><option value="0">Onzeker (geel)</option><option value="1">Zeker (oranje)</option></select></label>
       <button class="btn" id="tChange">Test limietwissel (waarschuwing, tune, respijt, alarm)</button>
+      <button class="btn" id="tEvt" style="margin-top:8px">Test verkeersmelding (pijlwagen 1,2 km vooruit)</button>
       <button class="btn" id="tRun" style="margin-top:8px">Test 0–100 (automatisch)</button>
       <button class="btn" id="tStop" style="margin-top:8px">Stilstaan</button>
     </div>
@@ -227,6 +233,13 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
       <button class="btn" id="tbUp" style="margin-top:8px">Test: limiet gaat omhoog</button>
     </div>
     <div class="panel">
+      <h2>Verkeersmeldingen</h2>
+      <label class="f"><span>Waarschuwen voor</span><small>Meldingen van NDW (open data) die een GitHub Action in je repo elke paar minuten ophaalt. Je krijgt een blauw scherm als zo'n melding voor je ligt, binnen ongeveer 2 km.</small>
+        <select id="sEvents"><option value="werk">Werkzaamheden, pijlwagens, afsluitingen</option><option value="alles">Ook ongevallen, obstakels en files</option><option value="uit">Uit</option></select></label>
+      <button class="btn" id="evRefresh">Ververs nu</button>
+      <div class="diag" id="evStatus">Nog niet geladen.</div>
+    </div>
+    <div class="panel">
       <h2>Kaartbron</h2>
       <label class="f"><span>Waar komen de limieten vandaan?</span><small>Automatisch gebruikt drie bronnen tegelijk: PDOK (officieel, rijkswegen, met dag- en nachtlimiet), RWS (officieel, alle wegen in het NWB) en OpenStreetMap. Heeft OpenStreetMap geen limiet, dan vult de overheid aan. De RWS-gegevens kloppen in 30-zones soms niet.</small>
         <select id="sSource"><option value="auto">Automatisch (alles)</option><option value="gov">Alleen overheid (PDOK en RWS)</option><option value="osm">Alleen OpenStreetMap</option></select></label>
@@ -269,7 +282,7 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 
-let settings = Object.assign({tank: 50, price: 2.10, cons: 7.0, set: false, alarm: true, margin: 5, ahead: true, look: 100, grace: 4, source: 'auto', nav: true, navTop: 24, speech: true, volume: 1}, store.get('auto.settings', {}));
+let settings = Object.assign({tank: 50, price: 2.10, cons: 7.0, set: false, alarm: true, margin: 5, ahead: true, look: 100, grace: 4, source: 'auto', nav: true, navTop: 24, speech: true, volume: 1, events: 'werk'}, store.get('auto.settings', {}));
 let records = Object.assign({best: null, top: 0}, store.get('auto.records', {}));
 let trips = store.get('auto.trips', []);
 let active = store.get('auto.active', null);
@@ -356,6 +369,7 @@ function onPos(p) {
     if (h != null) { heading = h; hdgKnown = true; drawCompass(); }
   }
   setGps(cur.acc);
+  evtStep(cur);
   drawSpeed();
   zeroToHundred(cur, last);
   topSpeed(s);
@@ -366,7 +380,7 @@ function onPos(p) {
 
 /* ---------- Snelheid tonen ---------- */
 const CX = 200, CY = 200, MAXV = 240;
-let heading = 0, hdgKnown = false, ringAngle = 0, alarm = false, warn = false, watch = false, alarmTimer = null, alarmTick = 0, actx = null, aheadCand = null;
+let heading = 0, hdgKnown = false, ringAngle = 0, alarm = false, warn = false, watch = false, alarmTimer = null, alarmTick = 0, actx = null, aheadCand = null, evtNote = null, notice = false;
 const ang = v => -135 + 270 * Math.min(Math.max(v, 0), MAXV) / MAXV;
 const pt = (r, a) => [(CX + r * Math.sin(a * Math.PI / 180)).toFixed(1), (CY - r * Math.cos(a * Math.PI / 180)).toFixed(1)];
 
@@ -457,6 +471,8 @@ function checkWarn() {
   const yellow = !alarm && !orange && lv === 1;
   if (orange !== warn) { warn = orange; document.body.classList.toggle('warn', orange); }
   if (yellow !== watch) { watch = yellow; document.body.classList.toggle('watch', yellow); }
+  const nt = !alarm && !orange && !yellow && !!evtNote;
+  if (nt !== notice) { notice = nt; document.body.classList.toggle('notice', nt); }
   $('#cap').textContent = capText();
 }
 function alarmCycle() {
@@ -956,7 +972,7 @@ function roadStep(cur) {
 function netsFailed() { const a = activeFams(); return a.every(k => !FAMS[k].net && FAMS[k].err); }
 function errText() {
   if (navigator.onLine === false) return 'Geen internet. Tik op het bord om opnieuw te proberen.';
-  const parts = activeFams().filter(k => FAMS[k].err).map(k => LABEL[k] + ': ' + FAMS[k].err.split(' | ').map(x => x.slice(0, 40)).join(', '));
+  const parts = activeFams().filter(k => FAMS[k].err).map(k => FAMS[k].err.split(' | ').map(x => x.slice(0, 40)).join(', '));
   return 'Kaartdata laden mislukt (' + parts.join(' | ') + '). Tik op het bord om opnieuw te proberen.';
 }
 function srcSummary() { return activeFams().map(k => LABEL[k] + ' ' + (srcStatus[k] || '…')).join(', '); }
@@ -968,6 +984,7 @@ function capText() {
     return 'Limiet verandert naar ' + a.limit + (a.dist >= 20 ? ' over ±' + (Math.round(a.dist / 10) * 10) + ' m' : '');
   }
   if (graceActive() && typeof limit === 'number' && kmh > limit) return 'Nieuwe limiet ' + limit + '. Rem af.';
+  if (evtNote) return evtNote.text;
   if (typeof limit === 'number') {
     if (testMode) return roadName;
     const covered = activeFams().some(k => FAMS[k].net && last && dist(FAMS[k].net.lat0, FAMS[k].net.lon0, last.lat, last.lon) < 420);
@@ -1189,6 +1206,89 @@ $('#clrTrips').addEventListener('click', () => {
   trips = []; store.del('auto.trips'); renderHistory();
 });
 
+/* ---------- Verkeersmeldingen (NDW via data/events.json) ---------- */
+let events = [], eventsMeta = null, eventsErr = '', eventsAt = 0;
+const evSeen = new Set();
+const EV_NAMES = {werk: 'Werkzaamheden', afsluiting: 'Afsluiting', snelheid: 'Tijdelijke snelheidsbeperking', ongeval: 'Ongeval', obstakel: 'Obstakel op de weg', file: 'File', melding: 'Verkeersmelding'};
+function evName(e) {
+  if (e.k === 'werk' && e.m) return 'Pijlwagen of mobiel werk';
+  if (e.k === 'snelheid' && e.s) return 'Tijdelijk ' + e.s + ' km/u';
+  return EV_NAMES[e.k] || 'Melding';
+}
+function evDist(d) { return d < 100 ? 'hier vlakbij' : d < 950 ? 'over ' + Math.max(1, Math.round(d / 100)) * 100 + ' m' : 'over ' + nf1.format(d / 1000) + ' km'; }
+function evSpeech(d) { return d < 100 ? 'hier vlakbij' : d < 950 ? 'over ' + Math.max(1, Math.round(d / 100)) * 100 + ' meter' : 'over ' + nf1.format(d / 1000).replace(',', ' komma ') + ' kilometer'; }
+function drawEventsStatus() {
+  const el = $('#evStatus');
+  if (!el) return;
+  if (eventsErr) { el.textContent = 'Geen gegevens (' + eventsErr + '). Heeft de GitHub Action al gedraaid?'; return; }
+  if (!eventsMeta || !eventsMeta.updated) { el.textContent = 'Nog geen gegevens. Start de GitHub Action (tabblad Actions → Verkeersmeldingen → Run workflow).'; return; }
+  const age = Math.round((Date.now() - Date.parse(eventsMeta.updated)) / 60000);
+  const lines = ['Bijgewerkt: ' + age + ' min geleden, ' + events.length + ' meldingen'];
+  const src = eventsMeta.sources || {};
+  Object.keys(src).forEach(k => {
+    const v = src[k];
+    if (!v.ok) { lines.push(k + ': MISLUKT ' + (v.err || '')); return; }
+    const types = Object.keys(v.types || {}).slice(0, 4).map(t => t + ' ' + v.types[t]).join(', ');
+    lines.push(k + ': ' + v.n + ' met positie' + (v.no_pos ? ', ' + v.no_pos + ' zonder' : '') + (types ? ' (' + types + ')' : ''));
+  });
+  el.textContent = lines.join('\n');
+}
+async function loadEvents(force) {
+  if (testMode || (settings.events === 'uit' && !force)) return;
+  try {
+    const r = await fetch('data/events.json?t=' + Math.floor(Date.now() / 60000), {cache: 'no-store'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    events = j.events || []; eventsMeta = j; eventsErr = '';
+  } catch (e) { eventsErr = (e && e.message) || 'fout'; }
+  eventsAt = Date.now();
+  drawEventsStatus();
+}
+setInterval(() => { if (!testMode && Date.now() - eventsAt > 55000) loadEvents(false); }, 15000);
+
+function nearestEvent(cur) {
+  if (settings.events === 'uit' || !events.length) return null;
+  const kinds = settings.events === 'alles' ? null : ['werk', 'afsluiting', 'snelheid'];
+  const hdgOk = hdgKnown && kmh >= 10;
+  let best = null;
+  for (const e of events) {
+    if (kinds && kinds.indexOf(e.k) < 0) continue;
+    if (Math.abs(e.lat - cur.lat) > 0.03) continue;
+    let dmin = 1e9, q = null;
+    for (const pt of (e.p || [[e.lat, e.lon]])) {
+      const d = dist(cur.lat, cur.lon, pt[0], pt[1]);
+      if (d < dmin) { dmin = d; q = pt; }
+    }
+    if (dmin > 2000) continue;
+    if (hdgOk && dmin > 100) {                      // alleen wat voor je ligt, ongeveer op je route
+      const ang = adiff(heading, bearing(cur.lat, cur.lon, q[0], q[1]));
+      if (ang > 35 || dmin * Math.sin(ang * Math.PI / 180) > 120) continue;
+    }
+    if (!best || dmin < best.d) best = {e, d: dmin};
+  }
+  return best;
+}
+function evtStep(cur) {
+  const n = nearestEvent(cur);
+  if (!n) { evtNote = null; return; }
+  const key = n.e.i || (n.e.lat + ',' + n.e.lon);
+  evtNote = {text: evName(n.e) + ' ' + evDist(n.d) + (n.e.r ? ' · ' + n.e.r : ''), id: key};
+  if (!evSeen.has(key) && n.d < 1500) {
+    evSeen.add(key);
+    if (actx) { try { tone(740, actx.currentTime + 0.02, 0.35, 'sine', 0.6); } catch (e) {} }
+    setTimeout(() => speak(evName(n.e) + ' ' + evSpeech(n.d)), 450);
+  }
+}
+$('#sEvents').value = settings.events;
+$('#sEvents').addEventListener('change', e => { settings.events = e.target.value; store.set('auto.settings', settings); evtNote = null; if (settings.events !== 'uit') loadEvents(true); });
+$('#evRefresh').addEventListener('click', () => loadEvents(true));
+$('#tEvt').addEventListener('click', () => {
+  if (!sim) return;
+  const h = sim.heading * Math.PI / 180, d = 1200;
+  events = [{i: 'test', k: 'werk', m: 1, lat: sim.lat + d * Math.cos(h) / 111320, lon: sim.lon + d * Math.sin(h) / (111320 * Math.cos(sim.lat * Math.PI / 180))}];
+  evSeen.delete('test');
+});
+
 /* ---------- Testmodus (zonder auto) ---------- */
 let sim = null, simTimer = null, testAhead = null, testChangeTimer = null;
 
@@ -1219,7 +1319,7 @@ function simTick() {
 }
 function setTest(on) {
   testMode = on;
-  clearTimeout(testChangeTimer); testAhead = null; aheadInfo = null; aheadCand = null; graceUntil = 0;
+  clearTimeout(testChangeTimer); testAhead = null; aheadInfo = null; aheadCand = null; graceUntil = 0; evtNote = null; events = []; evSeen.clear(); if (!on) setTimeout(() => loadEvents(true), 0);
   clearInterval(simTimer); sim = null;
   $('#testPanel').hidden = !on;
   last = null; kmh = 0; sessionTop = 0;
@@ -1266,6 +1366,7 @@ $('#tChange').addEventListener('click', () => {
 
 /* ---------- Start ---------- */
 applyNav();
+loadEvents(true);
 buildCompass(); drawZero(); drawTop(); drawLimit(); renderTrip();
 let gpsId = null, gpsAt = 0;
 function startGps() {
