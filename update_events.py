@@ -21,6 +21,7 @@ SOURCES = [
     ('srti', 'veiligheidsgerelateerde_informatie_srti.xml.gz'),
     ('afsluitingen', 'tijdelijke_verkeersmaatregelen_afsluitingen.xml.gz'),
     ('max_snelheden', 'tijdelijke_verkeersmaatregelen_maximum_snelheden.xml.gz'),
+    ('brugopeningen', 'planningsfeed_brugopeningen.xml.gz'),
     ('werkzaamheden', 'planningsfeed_wegwerkzaamheden_en_evenementen.xml.gz'),
 ]
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'events.json')
@@ -64,8 +65,13 @@ def pairs_from_poslist(text):
     return out
 
 
-def classify(typ, source, mobile):
+def classify(typ, source, mobile, txt=''):
     t = typ.lower()
+    x = (txt or '').lower()
+    if source == 'brugopeningen' or 'bridge' in t:
+        return 'brug'
+    if 'spitsstrook' in x or 'hardshoulder' in t or 'rushhour' in t:
+        return 'spits'
     if source == 'max_snelheden' or 'speedmanagement' in t:
         return 'snelheid'
     if source == 'afsluitingen' or 'roadorcarriagewayorlanemanagement' in t or 'closure' in t:
@@ -122,7 +128,8 @@ def extract(rec, source, now):
     info = {'type': typ, 'has_pos': bool(pts)}
     if status and status.lower() in ('suspended', 'cancelled'):
         return None, info
-    if start and start > now + dt.timedelta(minutes=5):
+    horizon = dt.timedelta(minutes=120) if source == 'brugopeningen' else dt.timedelta(minutes=5)
+    if start and start > now + horizon:
         return None, info
     if end and end < now:
         return None, info
@@ -132,12 +139,17 @@ def extract(rec, source, now):
     if len(pts) > 10:
         step = (len(pts) - 1) / 9.0
         pts = [pts[round(i * step)] for i in range(10)]
-    kind = classify(typ, source, mob == 'mobile')
+    kind = classify(typ, source, mob == 'mobile', txt)
     ev = {'i': (rec.get('id') or '')[:40], 'k': kind, 'lat': round(pts[0][0], 5), 'lon': round(pts[0][1], 5)}
     if len(pts) > 1:
         ev['p'] = [[round(a, 5), round(b, 5)] for a, b in pts]
     if mob == 'mobile':
         ev['m'] = 1
+    if kind == 'brug':
+        if start:
+            ev['f'] = int(start.timestamp())
+        if end:
+            ev['u'] = int(end.timestamp())
     if txt:
         ev['t'] = txt[:100]
     if road:

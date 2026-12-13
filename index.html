@@ -53,8 +53,21 @@ nav button[aria-current="true"]{color:var(--amber);border-top-color:var(--amber)
 .spd.over{color:var(--red)}
 .unit{font:500 20px var(--num);color:var(--muted)}
 .tbig{font:600 84px/1 var(--num);font-variant-numeric:tabular-nums;margin:4px 0 6px}
-#zeroStat.run .tbig{color:var(--amber)}
 .hint.go{color:var(--good)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.tile{background:var(--panel);border-radius:14px;padding:12px 14px;min-width:0}
+.panel .tile{background:var(--bg)}
+.tile .lbl{color:var(--muted);font-size:14px}
+.tile .tbig{font:600 44px/1.05 var(--num);margin:2px 0;font-variant-numeric:tabular-nums}
+.tile .sub{color:var(--muted);font-size:13px;min-height:1.3em}
+.tile .sub.go{color:var(--good)}
+.tile.run .tbig{color:var(--amber)}
+.gstats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+.gstats span{display:block;color:var(--muted);font-size:13px}
+.gstats b{font:600 26px/1.1 var(--num)}
+.wx{margin:6px 0 0;padding:6px 14px;border-radius:999px;background:#2A5E8C;color:#fff;font-weight:600;font-size:16px;text-align:center}
+.wx.l3{background:#7A2E8A}
+.wx.l1{background:#35506B}
 .diag{white-space:pre-wrap;font:13px/1.45 ui-monospace,Menlo,monospace;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px;word-break:break-word}
 label.f input[type=range]{padding:0;border:0;background:none;height:36px;accent-color:var(--amber)}
 body.alarm{background:#C21A10}
@@ -148,6 +161,7 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
     <p class="help" id="gpsHelp" hidden>Locatie staat uit voor deze pagina. Zet het aan via Instellingen &gt; Privacy &gt; Locatievoorzieningen &gt; Safari-websites (iPhone) en laad de pagina opnieuw.</p>
     <div class="sign none" id="sign"><span id="signNum">…</span></div>
     <p class="cap" id="cap">Limiet wordt opgezocht…</p>
+    <div class="wx" id="wx" hidden></div>
     <div class="drive">
       <svg class="cmp" id="cmp" viewBox="0 0 100 100" role="img" aria-label="Pijl naar het noorden"></svg>
       <div class="spdbox"><div class="spd" id="digSpeed">0</div><div class="unit">km/u</div></div>
@@ -165,31 +179,57 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
         <select id="tSure"><option value="0">Onzeker (geel)</option><option value="1">Zeker (oranje)</option></select></label>
       <button class="btn" id="tChange">Test limietwissel (waarschuwing, tune, respijt, alarm)</button>
       <button class="btn" id="tEvt" style="margin-top:8px">Test verkeersmelding (pijlwagen 1,2 km vooruit)</button>
-      <button class="btn" id="tRun" style="margin-top:8px">Test 0–100 (automatisch)</button>
+      <button class="btn" id="tBrug" style="margin-top:8px">Test brugopening (over 10 min, 1,2 km vooruit)</button>
+      <button class="btn" id="tWx" style="margin-top:8px">Test gladheid-melding</button>
+      <button class="btn" id="tRun" style="margin-top:8px">Test alle metingen (0–100, kwartmijl, 60–130, remweg)</button>
       <button class="btn" id="tStop" style="margin-top:8px">Stilstaan</button>
     </div>
   </section>
 
-  <!-- 0-100 EN TOPSNELHEID -->
+  <!-- METINGEN -->
   <section class="view" id="v-time" hidden>
-    <div class="panel" id="zeroStat">
-      <h2>0–100 km/u</h2>
-      <div class="tbig" id="zeroBig">–</div>
-      <p class="hint" id="zeroSub">Sta stil om te starten</p>
-      <p class="hint" id="zeroBest"></p>
+    <div class="grid2">
+      <div class="tile" id="zeroStat"><div class="lbl">0–100 km/u</div><div class="tbig" id="zeroBig">–</div><div class="sub" id="zeroSub">Sta stil om te starten</div><div class="sub" id="zeroBest"></div></div>
+      <div class="tile" id="qStat"><div class="lbl">Kwartmijl (402 m)</div><div class="tbig" id="qBig">–</div><div class="sub" id="qSub">Start vanuit stilstand</div><div class="sub" id="qBest"></div></div>
+      <div class="tile" id="rStat"><div class="lbl">60–130 km/u</div><div class="tbig" id="rBig">–</div><div class="sub" id="rSub">Rij door 60 en geef gas</div><div class="sub" id="rBest"></div></div>
+      <div class="tile" id="bStat"><div class="lbl">Remweg 100–0</div><div class="tbig" id="bBig">–</div><div class="sub" id="bSub">Rem af vanaf 100+</div><div class="sub" id="bBest"></div></div>
+      <div class="tile"><div class="lbl">Topsnelheid</div><div class="tbig" id="topBig">0</div><div class="sub" id="topRec"></div><button class="link" id="topReset">Reset</button></div>
     </div>
+    <div class="panel" id="gPanel">
+      <h2>G-krachtmeter</h2>
+      <canvas id="gCanvas" width="360" height="360" style="width:100%;max-width:300px;display:block;margin:6px auto"></canvas>
+      <div class="gstats">
+        <div><span>Gas</span><b id="gMaxA">0,00</b></div><div><span>Rem</span><b id="gMaxB">0,00</b></div>
+        <div><span>Links</span><b id="gMaxL">0,00</b></div><div><span>Rechts</span><b id="gMaxR">0,00</b></div>
+      </div>
+      <p class="hint" id="gStatus" style="margin-top:10px">Uit GPS (1× per seconde). Zet de G-meter aan voor realtime.</p>
+      <button class="btn" id="gOn">G-meter aanzetten</button>
+      <button class="btn" id="gReset" style="margin-top:8px">Reset maximums</button>
+    </div>
+    <p class="hint">Metingen lopen vanzelf zolang de app open staat. Meet alleen waar het mag en veilig kan. GPS meet 1× per seconde, dus tijden en afstanden zijn een goede schatting, geen stopwatch.</p>
+  </section>
+
+  <!-- SCORE -->
+  <section class="view" id="v-score" hidden>
     <div class="panel">
-      <h2>Topsnelheid</h2>
-      <div class="tbig" id="topBig">0</div>
-      <p class="hint" id="topRec"></p>
-      <button class="btn" id="topReset">Reset topsnelheid</button>
+      <h2>Ritkaartje en rijscore</h2>
+      <p class="hint" id="scLabel">Nog geen rit.</p>
+      <canvas id="mapCanvas" width="540" height="675" style="width:100%;border-radius:12px;display:block"></canvas>
+      <div class="grid2" style="margin-top:12px">
+        <div class="tile"><div class="lbl">Netjes gereden</div><div class="tbig" id="scOk">–</div><div class="sub" id="scOkSub"></div></div>
+        <div class="tile"><div class="lbl">Beste stuk zonder te snel</div><div class="tbig" id="scStreak">–</div><div class="sub" id="scAlarms"></div></div>
+        <div class="tile"><div class="lbl">Afstand</div><div class="tbig" id="scDist">–</div><div class="sub" id="scTime"></div></div>
+        <div class="tile"><div class="lbl">Gemiddeld / max</div><div class="tbig" id="scAvg">–</div><div class="sub" id="scMax"></div></div>
+      </div>
+      <button class="primary" id="scShare">Deel kaartje</button>
+      <button class="btn" id="scGpx" style="margin-top:8px">Bewaar route (GPX)</button>
+      <button class="btn" id="scNew" style="margin-top:8px">Nieuwe rit beginnen</button>
     </div>
-    <p class="hint">De meting loopt vanzelf door zolang de app open staat en je scherm aan is. Meet 0–100 alleen waar het mag en veilig kan.</p>
   </section>
 
   <!-- RIT -->
   <section class="view" id="v-rit" hidden>
-    <p class="warn" id="cfgWarn">Vul eerst bij Instellingen je tankinhoud en brandstofprijs in. Anders klopt het bedrag niet.</p>
+    <p class="warn" id="cfgWarn">Vul eerst bij Opties je tankinhoud en brandstofprijs in. Anders klopt het bedrag niet.</p>
     <div id="tripBody"></div>
     <div id="history"></div>
   </section>
@@ -224,13 +264,19 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
         <input id="sLook" type="number" inputmode="numeric" step="10" min="50" max="150"></label>
       <label class="f"><span>Respijt na limietwissel (seconden)</span><small>Zo lang blijft het rode alarm uit na een nieuwe lagere limiet.</small>
         <input id="sGrace" type="number" inputmode="numeric" step="1" min="0" max="15"></label>
-      <label class="f"><span>Gesproken melding</span><small>Zegt bijvoorbeeld "Te snel. Limiet 50" en "Nieuwe limiet 30". Dat is duidelijker dan alleen een piep. Hoor je je navigatie niet meer goed, zet het dan op Uit.</small>
+      <label class="f"><span>Gesproken melding</span><small>Zegt bijvoorbeeld "Te snel. Limiet vijftig" en "Nieuwe limiet dertig". Dat is duidelijker dan alleen een piep. Hoor je je navigatie niet meer goed, zet het dan op Uit.</small>
         <select id="sSpeech"><option value="1">Aan</option><option value="0">Uit</option></select></label>
       <label class="f"><span>Volume van de piepjes</span><small>Het telefoonvolume (media) bepaalt de rest.</small>
         <select id="sVolume"><option value="0.6">Normaal</option><option value="0.85">Hard</option><option value="1">Maximaal</option></select></label>
+      <div class="diag" id="spStatus" style="margin:0 0 12px">Stemmen: laden…</div>
       <button class="btn" id="tbAlarm">Test: te snel</button>
       <button class="btn" id="tbDown" style="margin-top:8px">Test: limiet gaat omlaag</button>
       <button class="btn" id="tbUp" style="margin-top:8px">Test: limiet gaat omhoog</button>
+    </div>
+    <div class="panel">
+      <h2>Weer</h2>
+      <label class="f"><span>Gladheid en regen melden</span><small>Haalt het weer op bij Open-Meteo (gratis). Bij vorst en nat, ijzel of regen zie je een blauw bolletje onder het bord en hoor je één keer een melding.</small>
+        <select id="sWeather"><option value="1">Aan</option><option value="0">Uit</option></select></label>
     </div>
     <div class="panel">
       <h2>Verkeersmeldingen</h2>
@@ -262,9 +308,10 @@ label.f input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--
 
 <nav>
   <button data-v="meter" aria-current="true">Limiet</button>
-  <button data-v="time" aria-current="false">0–100</button>
+  <button data-v="time" aria-current="false">Metingen</button>
+  <button data-v="score" aria-current="false">Score</button>
   <button data-v="rit" aria-current="false">Rit</button>
-  <button data-v="set" aria-current="false">Instellingen</button>
+  <button data-v="set" aria-current="false">Opties</button>
 </nav>
 
 <script>
@@ -282,8 +329,8 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 
-let settings = Object.assign({tank: 50, price: 2.10, cons: 7.0, set: false, alarm: true, margin: 5, ahead: true, look: 100, grace: 4, source: 'auto', nav: true, navTop: 24, speech: true, volume: 1, events: 'werk'}, store.get('auto.settings', {}));
-let records = Object.assign({best: null, top: 0}, store.get('auto.records', {}));
+let settings = Object.assign({tank: 50, price: 2.10, cons: 7.0, set: false, alarm: true, margin: 5, ahead: true, look: 100, grace: 4, source: 'auto', nav: true, navTop: 24, speech: true, volume: 1, events: 'werk', weather: true}, store.get('auto.settings', {}));
+let records = Object.assign({best: null, top: 0, q: null, qv: null, r: null, b: null}, store.get('auto.records', {}));
 let trips = store.get('auto.trips', []);
 let active = store.get('auto.active', null);
 let startThumb = store.get('auto.startThumb', null);
@@ -300,6 +347,8 @@ function show(v) {
   document.querySelectorAll('.view').forEach(s => s.hidden = s.id !== 'v-' + v);
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', String(b.dataset.v === v)));
   if (v === 'rit') $('#cfgWarn').hidden = settings.set;
+  if (v === 'score') drawScore();
+  if (v === 'time') drawGauge();
 }
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
 
@@ -369,9 +418,12 @@ function onPos(p) {
     if (h != null) { heading = h; hdgKnown = true; drawCompass(); }
   }
   setGps(cur.acc);
+  lastGpsAt = Date.now();
   evtStep(cur);
   drawSpeed();
   zeroToHundred(cur, last);
+  qStep(cur, last); rStep(cur, last); bStep(cur, last); drawMetingen();
+  rideStep(cur, last); gmGps(cur); wxStep(cur);
   topSpeed(s);
   tripTick(cur, last);
   if (!testMode) roadStep(cur);
@@ -401,18 +453,81 @@ function drawCompass() {
 }
 
 /* ---------- Alarm (rood scherm + piep) ---------- */
-function unlockAudio() {
+function unlockAudio(ev) {
   try {
     if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
     if (actx && actx.state === 'suspended') actx.resume();
-    if (!speechReady && 'speechSynthesis' in window) {
-      speechReady = true;
-      const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u);
+    decodeClips();
+    const real = !ev || ev.type === 'click' || ev.type === 'touchend';
+    if (real && !speechReady && 'speechSynthesis' in window) {      // iOS wil een echte tik voor de eerste spraak
+      const u = new SpeechSynthesisUtterance('.'); u.volume = 0.01; u.lang = 'nl-NL';
+      u.onstart = () => { speechReady = true; };
+      speechSynthesis.speak(u);
     }
   } catch (e) {}
 }
 let speechReady = false;
-['click', 'touchstart'].forEach(ev => document.addEventListener(ev, unlockAudio, {passive: true}));
+['click', 'touchstart', 'touchend'].forEach(ev => document.addEventListener(ev, unlockAudio, {passive: true}));
+
+/* Voorgemaakte stemmen (spraak.json): spelen via dezelfde weg als de piepjes, dus altijd hoorbaar. */
+let clipRaw = null, clipBuf = {}, clipsBusy = false, speakUntil = 0;
+async function loadClips() {
+  try {
+    const r = await fetch('spraak.json', {cache: 'force-cache'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    clipRaw = (await r.json()).clips || null;
+  } catch (e) { clipRaw = null; }
+  drawSpeechStatus();
+  decodeClips();
+}
+async function decodeClips() {
+  if (!actx || !clipRaw || clipsBusy) return;
+  clipsBusy = true;
+  for (const k of Object.keys(clipRaw)) {
+    if (clipBuf[k]) continue;
+    try {
+      const bin = atob(clipRaw[k]), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      clipBuf[k] = await new Promise((res, rej) => actx.decodeAudioData(bytes.buffer, res, rej));
+    } catch (e) {}
+  }
+  clipsBusy = false;
+  drawSpeechStatus();
+}
+function drawSpeechStatus() {
+  const el = $('#spStatus');
+  if (!el) return;
+  const n = Object.keys(clipBuf).length;
+  if (!clipRaw) el.textContent = 'Stemmen: spraak.json niet gevonden. Zet dat bestand naast index.html in je repo.';
+  else if (!actx) el.textContent = 'Stemmen: ' + Object.keys(clipRaw).length + ' gevonden. Tik één keer op het scherm om ze te activeren.';
+  else el.textContent = 'Stemmen: ' + n + ' van ' + Object.keys(clipRaw).length + ' klaar.';
+}
+function playClips(keys) {      // geeft de duur in seconden terug, of 0 als het niet kan
+  if (!settings.speech || !actx || !keys.every(k => clipBuf[k])) return 0;
+  try {
+    let t = actx.currentTime + 0.05;
+    keys.forEach(k => {
+      const src = actx.createBufferSource(), g = actx.createGain();
+      src.buffer = clipBuf[k]; g.gain.value = 1.6;
+      src.connect(g); g.connect(outNode());
+      src.start(t); t += clipBuf[k].duration + 0.08;
+    });
+    const dur = t - actx.currentTime;
+    speakUntil = Date.now() + dur * 1000;
+    return dur;
+  } catch (e) { return 0; }
+}
+function sayAlarm(n) {
+  if (!playClips(['te_snel_' + n]) && !playClips(['te_snel'])) speak('Te snel. Limiet ' + n);
+}
+function sayChange(n, o) {
+  if (!playClips([(n < o ? 'nieuw_' : 'lim_') + n])) speak(n < o ? 'Nieuwe limiet ' + n : 'Limiet ' + n);
+}
+function sayEvent(e, d) {
+  const kind = e.k === 'werk' ? (e.m ? 'ev_mob' : 'ev_werk') : 'ev_' + e.k;
+  const dk = d < 100 ? 'd_0' : d < 950 ? 'd_' + Math.max(1, Math.round(d / 100)) * 100 : d < 1250 ? 'd_1000' : d < 1750 ? 'd_1500' : 'd_2000';
+  if (!playClips([kind, dk])) speak(evName(e) + ' ' + evSpeech(d));
+}
 function outNode() {           // mastervolume + compressor: harder en vollediger geluid
   if (!actx) return null;
   if (!actx._out) {
@@ -453,15 +568,15 @@ function chime(kind) {          // limiet verandert: zachte, langere tune omhoog
     });
   } catch (e) {}
 }
-function speak(text) {
+function speak(text) {          // reserve: stem van de telefoon zelf
   if (!settings.speech || !('speechSynthesis' in window)) return;
   try {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'nl-NL'; u.rate = 1; u.volume = 1;
     const v = speechSynthesis.getVoices().find(x => /^nl/i.test(x.lang));
     if (v) u.voice = v;
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
+    if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(() => speechSynthesis.speak(u), 150); }
+    else speechSynthesis.speak(u);
   } catch (e) {}
 }
 function aheadLevel() { return aheadActive() ? (aheadInfo.sure ? 2 : 1) : 0; }   // 1 = geel (onzeker), 2 = oranje (zeker)
@@ -476,8 +591,8 @@ function checkWarn() {
   $('#cap').textContent = capText();
 }
 function alarmCycle() {
-  beep();
-  if (alarmTick % 6 === 0) setTimeout(() => { if (alarm) speak('Te snel. Limiet ' + limit); }, 500);
+  if (Date.now() >= speakUntil) beep();
+  if (alarmTick % 6 === 0) setTimeout(() => { if (alarm) sayAlarm(limit); }, 500);
   alarmTick++;
 }
 function checkAlarm() {
@@ -487,7 +602,7 @@ function checkAlarm() {
     alarm = on;
     document.body.classList.toggle('alarm', on);
     clearInterval(alarmTimer);
-    if (on) { alarmTick = 0; alarmCycle(); alarmTimer = setInterval(alarmCycle, 1400); }
+    if (on) { alarmTick = 0; alarmCycle(); alarmTimer = setInterval(alarmCycle, 1400); ride.alarms++; }
   }
   checkWarn();
 }
@@ -572,6 +687,113 @@ function drawTop() {
   $('#topRec').textContent = records.top ? 'Record: ' + nf0.format(records.top) + ' km/u' : '';
 }
 $('#topReset').addEventListener('click', () => { sessionTop = 0; drawTop(); });
+
+/* ---------- Extra metingen: kwartmijl, 60-130, remweg ---------- */
+/* MT-BEGIN */
+const QM = 402.336;
+function estT0(startPrev, run) {          // wanneer begon de auto echt te rijden?
+  const first = run[0], second = run[1];
+  let t0;
+  if (second && second.v > first.v && second.t > first.t) t0 = first.t - first.v / ((second.v - first.v) / (second.t - first.t));
+  else t0 = (startPrev.t + first.t) / 2;
+  return Math.min(Math.max(t0, startPrev.t), first.t);
+}
+function quarterMile(startPrev, run) {    // {time, v} zodra 402,3 m is bereikt, anders null
+  const t0 = estT0(startPrev, run);
+  let d = 0, pt = t0, pv = 0;
+  for (const sm of run) {
+    const dd = (pv + sm.v) / 2 / 3.6 * ((sm.t - pt) / 1000);
+    if (d + dd >= QM) {
+      const f = (QM - d) / dd;
+      return {time: (pt + f * (sm.t - pt) - t0) / 1000, v: pv + f * (sm.v - pv)};
+    }
+    d += dd; pt = sm.t; pv = sm.v;
+  }
+  return null;
+}
+function crossUp(prev, cur, v) {
+  return prev && prev.v < v && cur.v >= v && cur.v > prev.v ? prev.t + (v - prev.v) / (cur.v - prev.v) * (cur.t - prev.t) : null;
+}
+function brakeStep(bs, prev, cur) {       // geeft true als er net een remweg is gemeten
+  if (bs.mode !== 'running') {
+    if (prev && prev.v >= 100 && cur.v < 100 && prev.v - cur.v >= 6) {
+      bs.mode = 'running'; bs.tc = prev.t + (prev.v - 100) / (prev.v - cur.v) * (cur.t - prev.t);
+      bs.d = 0; bs.last = {t: bs.tc, v: 100}; bs.prev = null;
+    } else return false;
+  }
+  if (cur.v > bs.last.v + 3 || cur.t - bs.tc > 30000) { bs.mode = 'idle'; bs.msg = 'Afgebroken'; return false; }
+  const dt = (cur.t - bs.last.t) / 1000;
+  if (cur.v === 0) {
+    let add = bs.last.v / 3.6 / 2 * dt, tstop = dt;
+    if (bs.prev) {
+      const a = (bs.prev.v - bs.last.v) / 3.6 / ((bs.last.t - bs.prev.t) / 1000);
+      if (a > 0.5) { const ts = bs.last.v / 3.6 / a; if (ts < dt) { add = bs.last.v / 3.6 * ts / 2; tstop = ts; } }
+    }
+    bs.result = bs.d + add; bs.time = (bs.last.t - bs.tc) / 1000 + tstop; bs.mode = 'idle'; bs.msg = 'Klaar';
+    return true;
+  }
+  bs.d += (bs.last.v + cur.v) / 2 / 3.6 * dt;
+  bs.prev = bs.last; bs.last = cur;
+  return false;
+}
+/* MT-END */
+
+const qs = {mode: 'wait', startPrev: null, run: [], peak: 0, result: null, rv: null, msg: 'Start vanuit stilstand'};
+const rs = {mode: 'idle', t60: 0, peak: 0, result: null, msg: 'Rij door 60 en geef gas'};
+const bs = {mode: 'idle', tc: 0, d: 0, last: null, prev: null, result: null, time: null, msg: 'Rem af vanaf 100+'};
+function saveRec() { if (!testMode) store.set('auto.records', records); }
+function qStep(cur, prev) {
+  if (qs.mode === 'wait' || qs.mode === 'done') {
+    if (cur.v === 0) { qs.mode = 'armed'; qs.msg = 'Klaar. Geef gas.'; }
+  } else if (qs.mode === 'armed') {
+    if (cur.v >= 2 && prev) { qs.mode = 'running'; qs.startPrev = prev; qs.run = [cur]; qs.peak = cur.v; qs.msg = 'Bezig…'; }
+  } else if (qs.mode === 'running') {
+    qs.run.push(cur);
+    const q = quarterMile(qs.startPrev, qs.run);
+    if (q) {
+      qs.mode = 'done'; qs.result = q.time; qs.rv = q.v; qs.msg = 'Klaar. Sta stil voor nieuwe poging.';
+      if (records.q == null || q.time < records.q) { records.q = q.time; records.qv = q.v; saveRec(); }
+    } else if (cur.v < qs.peak - 4 || cur.t - qs.startPrev.t > 45000) {
+      qs.mode = cur.v === 0 ? 'armed' : 'wait'; qs.msg = 'Afgebroken. Sta stil voor een nieuwe poging.';
+    } else qs.peak = Math.max(qs.peak, cur.v);
+  }
+}
+function rStep(cur, prev) {
+  if (!prev) return;
+  if (rs.mode === 'running') {
+    if (cur.v >= 130) {
+      const tc = prev.t + (130 - prev.v) / (cur.v - prev.v) * (cur.t - prev.t);
+      rs.result = (tc - rs.t60) / 1000; rs.mode = 'idle'; rs.msg = 'Klaar. Rij opnieuw door 60 voor een nieuwe poging.';
+      if (records.r == null || rs.result < records.r) { records.r = rs.result; saveRec(); }
+    } else if (cur.v < rs.peak - 4 || cur.v < 58 || cur.t - rs.t60 > 60000) { rs.mode = 'idle'; rs.msg = 'Afgebroken. Rij door 60 en geef gas.'; }
+    else rs.peak = Math.max(rs.peak, cur.v);
+  } else {
+    const tc = crossUp(prev, cur, 60);
+    if (tc != null) { rs.mode = 'running'; rs.t60 = tc; rs.peak = cur.v; rs.msg = 'Bezig…'; }
+  }
+}
+function bStep(cur, prev) {
+  if (brakeStep(bs, prev, cur)) {
+    if (records.b == null || bs.result < records.b) { records.b = bs.result; saveRec(); }
+  }
+}
+function drawMetingen() {
+  const f1 = x => nf1.format(x);
+  qStat.classList.toggle('run', qs.mode === 'running');
+  $('#qBig').textContent = qs.mode === 'running' ? f1(Math.max(0, (Date.now() - qs.startPrev.t) / 1000)) + ' s' : qs.result == null ? '–' : f1(qs.result) + ' s';
+  $('#qSub').textContent = qs.result != null && qs.mode !== 'running' ? 'Eindsnelheid ' + nf0.format(qs.rv) + ' km/u' + (qs.mode === 'armed' ? ' · klaar' : '') : qs.msg;
+  $('#qBest').textContent = records.q == null ? '' : 'Beste: ' + f1(records.q) + ' s · ' + nf0.format(records.qv) + ' km/u';
+  rStat.classList.toggle('run', rs.mode === 'running');
+  $('#rBig').textContent = rs.mode === 'running' ? f1(Math.max(0, (Date.now() - rs.t60) / 1000)) + ' s' : rs.result == null ? '–' : f1(rs.result) + ' s';
+  $('#rSub').textContent = rs.msg;
+  $('#rBest').textContent = records.r == null ? '' : 'Beste: ' + f1(records.r) + ' s';
+  bStat.classList.toggle('run', bs.mode === 'running');
+  $('#bBig').textContent = bs.mode === 'running' ? nf0.format(bs.d) + ' m' : bs.result == null ? '–' : nf0.format(bs.result) + ' m';
+  $('#bSub').textContent = bs.mode !== 'running' && bs.result != null ? f1(bs.time) + ' s · gem. ' + nf2.format(100 / 3.6 / bs.time / 9.81) + ' g' : bs.msg;
+  $('#bBest').textContent = records.b == null ? '' : 'Beste: ' + nf0.format(records.b) + ' m';
+}
+const qStat = $('#qStat'), rStat = $('#rStat'), bStat = $('#bStat');
+setInterval(() => { if (qs.mode === 'running' || rs.mode === 'running' || bs.mode === 'running') drawMetingen(); }, 100);
 
 /* ---------- Snelheidslimiet + vooruitkijken (OpenStreetMap) ---------- */
 let limit, roadName = '', limitOk = true, lastErr = '';
@@ -894,7 +1116,7 @@ function graceActive() { return Date.now() < graceUntil; }
 function onLimitChanged(o, n) {
   if (!settings.ahead) return;
   chime(n > o ? 'up' : 'down');
-  setTimeout(() => speak(n < o ? 'Nieuwe limiet ' + n : 'Limiet ' + n), 1300);
+  setTimeout(() => sayChange(n, o), 1500);
   graceUntil = Date.now() + settings.grace * 1000;
   aheadInfo = null; aheadSeenAt = 0; aheadCand = null;
   setTimeout(() => { checkAlarm(); }, settings.grace * 1000 + 60);
@@ -1152,7 +1374,7 @@ function renderHistory() {
   }).join('') + '</div>';
 }
 
-/* ---------- Instellingen ---------- */
+/* ---------- Opties ---------- */
 [['tank', '#sTank'], ['price', '#sPrice'], ['cons', '#sCons']].forEach(([k, sel]) => {
   const i = $(sel);
   i.value = settings[k];
@@ -1193,9 +1415,9 @@ if ($('#sVolume').value !== String(settings.volume)) $('#sVolume').value = '1';
 $('#sSpeech').addEventListener('change', e => { settings.speech = e.target.value === '1'; store.set('auto.settings', settings); });
 $('#sVolume').addEventListener('change', e => { settings.volume = +e.target.value; store.set('auto.settings', settings); });
 const soundTest = fn => () => { unlockAudio(); if (actx) actx.resume().then(fn, fn); };
-$('#tbAlarm').addEventListener('click', soundTest(() => { beep(); setTimeout(() => speak('Te snel. Limiet 50'), 500); }));
-$('#tbDown').addEventListener('click', soundTest(() => { chime('down'); setTimeout(() => speak('Nieuwe limiet 30'), 1300); }));
-$('#tbUp').addEventListener('click', soundTest(() => { chime('up'); setTimeout(() => speak('Limiet 80'), 1300); }));
+$('#tbAlarm').addEventListener('click', soundTest(() => { beep(); setTimeout(() => sayAlarm(50), 500); }));
+$('#tbDown').addEventListener('click', soundTest(() => { chime('down'); setTimeout(() => sayChange(30, 50), 1500); }));
+$('#tbUp').addEventListener('click', soundTest(() => { chime('up'); setTimeout(() => sayChange(80, 50), 1500); }));
 $('#clrRec').addEventListener('click', () => {
   if (!confirm('Alle records wissen?')) return;
   records = {best: null, top: 0}; store.set('auto.records', records);
@@ -1209,11 +1431,19 @@ $('#clrTrips').addEventListener('click', () => {
 /* ---------- Verkeersmeldingen (NDW via data/events.json) ---------- */
 let events = [], eventsMeta = null, eventsErr = '', eventsAt = 0;
 const evSeen = new Set();
-const EV_NAMES = {werk: 'Werkzaamheden', afsluiting: 'Afsluiting', snelheid: 'Tijdelijke snelheidsbeperking', ongeval: 'Ongeval', obstakel: 'Obstakel op de weg', file: 'File', melding: 'Verkeersmelding'};
+const EV_NAMES = {brug: 'Brugopening', spits: 'Spitsstrook open', werk: 'Werkzaamheden', afsluiting: 'Afsluiting', snelheid: 'Tijdelijke snelheidsbeperking', ongeval: 'Ongeval', obstakel: 'Obstakel op de weg', file: 'File', melding: 'Verkeersmelding'};
 function evName(e) {
   if (e.k === 'werk' && e.m) return 'Pijlwagen of mobiel werk';
   if (e.k === 'snelheid' && e.s) return 'Tijdelijk ' + e.s + ' km/u';
   return EV_NAMES[e.k] || 'Melding';
+}
+function evText(e, d) {
+  let nm = evName(e);
+  if (e.k === 'brug' && e.f) {
+    const m = Math.round((e.f * 1000 - Date.now()) / 60000);
+    nm = m > 1 ? 'Brug opent over ' + m + ' min' : (e.u && Date.now() < e.u * 1000 ? 'Brug is open' : 'Brug opent zo');
+  }
+  return nm + ' ' + evDist(d);
 }
 function evDist(d) { return d < 100 ? 'hier vlakbij' : d < 950 ? 'over ' + Math.max(1, Math.round(d / 100)) * 100 + ' m' : 'over ' + nf1.format(d / 1000) + ' km'; }
 function evSpeech(d) { return d < 100 ? 'hier vlakbij' : d < 950 ? 'over ' + Math.max(1, Math.round(d / 100)) * 100 + ' meter' : 'over ' + nf1.format(d / 1000).replace(',', ' komma ') + ' kilometer'; }
@@ -1248,11 +1478,12 @@ setInterval(() => { if (!testMode && Date.now() - eventsAt > 55000) loadEvents(f
 
 function nearestEvent(cur) {
   if (settings.events === 'uit' || !events.length) return null;
-  const kinds = settings.events === 'alles' ? null : ['werk', 'afsluiting', 'snelheid'];
+  const kinds = settings.events === 'alles' ? null : ['werk', 'afsluiting', 'snelheid', 'brug', 'spits'];
   const hdgOk = hdgKnown && kmh >= 10;
   let best = null;
   for (const e of events) {
     if (kinds && kinds.indexOf(e.k) < 0) continue;
+    if (e.k === 'brug' && e.f) { const ns = Date.now() / 1000; if (ns > (e.u || e.f) + 120 || e.f > ns + 2400) continue; }
     if (Math.abs(e.lat - cur.lat) > 0.03) continue;
     let dmin = 1e9, q = null;
     for (const pt of (e.p || [[e.lat, e.lon]])) {
@@ -1272,11 +1503,11 @@ function evtStep(cur) {
   const n = nearestEvent(cur);
   if (!n) { evtNote = null; return; }
   const key = n.e.i || (n.e.lat + ',' + n.e.lon);
-  evtNote = {text: evName(n.e) + ' ' + evDist(n.d) + (n.e.r ? ' · ' + n.e.r : ''), id: key};
+  evtNote = {text: evText(n.e, n.d) + (n.e.r ? ' · ' + n.e.r : ''), id: key};
   if (!evSeen.has(key) && n.d < 1500) {
     evSeen.add(key);
     if (actx) { try { tone(740, actx.currentTime + 0.02, 0.35, 'sine', 0.6); } catch (e) {} }
-    setTimeout(() => speak(evName(n.e) + ' ' + evSpeech(n.d)), 450);
+    setTimeout(() => sayEvent(n.e, n.d), 450);
   }
 }
 $('#sEvents').value = settings.events;
@@ -1287,6 +1518,295 @@ $('#tEvt').addEventListener('click', () => {
   const h = sim.heading * Math.PI / 180, d = 1200;
   events = [{i: 'test', k: 'werk', m: 1, lat: sim.lat + d * Math.cos(h) / 111320, lon: sim.lon + d * Math.sin(h) / (111320 * Math.cos(sim.lat * Math.PI / 180))}];
   evSeen.delete('test');
+});
+
+/* ---------- G-krachtmeter ---------- */
+/* GM-BEGIN */
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len3 = a => Math.hypot(a[0], a[1], a[2]);
+const nrm3 = a => { const l = len3(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const angleDeg = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot3(nrm3(a), nrm3(b))))) * 180 / Math.PI;
+const gm = {on: false, g0: null, gS: [0, 0, 0], gN: 0, aS: [0, 0, 0], aN: 0, S: [0, 0, 0], T: [0, 0, 0], f: null, r: null, lastV: null, lastT: null, lastH: null, n: 0, changed: false};
+function gmReset() { gm.S = [0, 0, 0]; gm.T = [0, 0, 0]; gm.f = null; gm.r = null; gm.aS = [0, 0, 0]; gm.aN = 0; gm.changed = true; }
+function gmMotion(a, still) {        // a = [x,y,z] in m/s2 inclusief zwaartekracht; geeft {long, lat} in g
+  if (still) {
+    gm.gS = [gm.gS[0] + a[0], gm.gS[1] + a[1], gm.gS[2] + a[2]]; gm.gN++;
+    if (gm.gN >= 45) {
+      const g = [gm.gS[0] / gm.gN, gm.gS[1] / gm.gN, gm.gS[2] / gm.gN];
+      if (!gm.g0 || angleDeg(g, gm.g0) > 8) { gm.g0 = g; gmReset(); }
+      gm.gS = [0, 0, 0]; gm.gN = 0;
+    }
+  } else { gm.gS = [0, 0, 0]; gm.gN = 0; }
+  if (!gm.g0) return null;
+  const gh = nrm3(gm.g0), up = dot3(a, gh);
+  const h = [a[0] - up * gh[0], a[1] - up * gh[1], a[2] - up * gh[2]];      // horizontale versnelling
+  gm.aS = [gm.aS[0] + h[0], gm.aS[1] + h[1], gm.aS[2] + h[2]]; gm.aN++;
+  if (!gm.f) return {long: null, lat: null};
+  return {long: dot3(h, gm.f) / 9.81, lat: gm.r ? dot3(h, gm.r) / 9.81 : null};
+}
+function gmCalib(v, hd, t) {         // 1x per seconde met GPS-snelheid (m/s) en richting
+  if (gm.lastT != null && gm.aN > 10 && gm.g0) {
+    const dt = (t - gm.lastT) / 1000;
+    if (dt > 0.4 && dt < 3) {
+      const avg = [gm.aS[0] / gm.aN, gm.aS[1] / gm.aN, gm.aS[2] / gm.aN];
+      const acc = (v - gm.lastV) / dt;
+      if (Math.abs(acc) > 0.6) gm.S = [gm.S[0] + avg[0] * acc, gm.S[1] + avg[1] * acc, gm.S[2] + avg[2] * acc];
+      if (hd != null && gm.lastH != null && v > 5) {
+        let dh = hd - gm.lastH; while (dh > 180) dh -= 360; while (dh < -180) dh += 360;
+        const w = dh * Math.PI / 180 / dt;
+        if (Math.abs(w) > 0.04 && Math.abs(dh) < 90) gm.T = [gm.T[0] + avg[0] * v * w, gm.T[1] + avg[1] * v * w, gm.T[2] + avg[2] * v * w];
+      }
+      if (len3(gm.S) > 4) { const nf = nrm3(gm.S); if (!gm.f || angleDeg(nf, gm.f) > 1) gm.changed = true; gm.f = nf; }
+      if (gm.f && len3(gm.T) > 2) {
+        const k = dot3(gm.T, gm.f), p = [gm.T[0] - k * gm.f[0], gm.T[1] - k * gm.f[1], gm.T[2] - k * gm.f[2]];
+        if (len3(p) > 1.5) { const nr = nrm3(p); if (!gm.r || angleDeg(nr, gm.r) > 1) gm.changed = true; gm.r = nr; }
+      }
+    }
+  }
+  gm.aS = [0, 0, 0]; gm.aN = 0; gm.lastV = v; gm.lastT = t; gm.lastH = hd;
+}
+/* GM-END */
+
+const gOut = {long: 0, lat: 0, src: 'gps'}, gTrail = [], gMax = {A: 0, B: 0, L: 0, R: 0};
+let gpsPrevG = null, lastGpsAt = 0, lastGDraw = 0;
+(function restoreGm() { const sv = store.get('auto.gm', null); if (sv && sv.g0) { gm.g0 = sv.g0; gm.f = sv.f || null; gm.r = sv.r || null; } })();
+function gSet(lo, la, src) {
+  const k = src === 'sensor' ? 0.35 : 1;
+  gOut.long += (lo - gOut.long) * k; gOut.lat += (la - gOut.lat) * k; gOut.src = src;
+  gMax.A = Math.max(gMax.A, gOut.long); gMax.B = Math.max(gMax.B, -gOut.long);
+  gMax.L = Math.max(gMax.L, -gOut.lat); gMax.R = Math.max(gMax.R, gOut.lat);
+  gTrail.push([gOut.lat, gOut.long]); if (gTrail.length > 40) gTrail.shift();
+}
+function gmReady() { return gm.on && gm.g0 && gm.f && (Date.now() - gm.lastSensor < 1500); }
+function gmGps(cur) {
+  const v = cur.v / 3.6, hd = (hdgKnown && cur.v >= 5) ? heading : null;
+  let lo = 0, la = 0;
+  if (gpsPrevG) {
+    const dt = (cur.t - gpsPrevG.t) / 1000;
+    if (dt > 0.4 && dt < 3) {
+      lo = (v - gpsPrevG.v) / dt / 9.81;
+      if (hd != null && gpsPrevG.h != null && v > 3) {
+        let dh = hd - gpsPrevG.h; while (dh > 180) dh -= 360; while (dh < -180) dh += 360;
+        la = v * (dh * Math.PI / 180 / dt) / 9.81;
+      }
+    }
+  }
+  gpsPrevG = {t: cur.t, v, h: hd};
+  if (!gmReady()) gSet(Math.max(-1.5, Math.min(1.5, lo)), Math.max(-1.5, Math.min(1.5, la)), 'gps');
+  gmCalib(v, hd, cur.t);
+  if (gm.changed) { gm.changed = false; store.set('auto.gm', {g0: gm.g0, f: gm.f, r: gm.r}); }
+  drawGauge();
+}
+gm.lastSensor = 0;
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x == null) return;
+  const still = !!last && kmh === 0 && Date.now() - lastGpsAt < 3000;
+  const out = gmMotion([a.x, a.y, a.z], still);
+  gm.lastSensor = Date.now();
+  if (out && out.long != null) gSet(Math.max(-1.5, Math.min(1.5, out.long)), out.lat != null ? Math.max(-1.5, Math.min(1.5, out.lat)) : 0, 'sensor');
+  if (Date.now() - lastGDraw > 60) drawGauge();
+}
+async function gmEnable() {
+  try {
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      const r = await DeviceMotionEvent.requestPermission();
+      if (r !== 'granted') { $('#gStatus').textContent = 'Toegang tot bewegingssensor geweigerd. Zet het aan bij Safari-instellingen.'; return; }
+    }
+    window.removeEventListener('devicemotion', onMotion);
+    window.addEventListener('devicemotion', onMotion);
+    gm.on = true; $('#gOn').textContent = 'G-meter uitzetten';
+  } catch (e) { $('#gStatus').textContent = 'Bewegingssensor niet beschikbaar op dit apparaat.'; }
+}
+function gmDisable() { window.removeEventListener('devicemotion', onMotion); gm.on = false; $('#gOn').textContent = 'G-meter aanzetten'; }
+function drawGauge() {
+  lastGDraw = Date.now();
+  const cv = $('#gCanvas');
+  if (!cv || $('#v-time').hidden) return;
+  const c = cv.getContext('2d'), W = cv.width, cx = W / 2, cy = W / 2, R = W / 2 - 22;
+  c.clearRect(0, 0, W, W);
+  c.strokeStyle = '#2B4260'; c.lineWidth = 2; c.fillStyle = '#8EA3BB'; c.font = '14px sans-serif'; c.textAlign = 'left';
+  [0.25, 0.5, 0.75, 1].forEach(r => { c.beginPath(); c.arc(cx, cy, R * r, 0, 7); c.stroke(); if (r < 1) c.fillText(nf2.format(r) + ' g', cx + 4, cy - R * r + 14); });
+  c.beginPath(); c.moveTo(cx - R, cy); c.lineTo(cx + R, cy); c.moveTo(cx, cy - R); c.lineTo(cx, cy + R); c.stroke();
+  c.textAlign = 'center'; c.fillText('gas', cx, 16); c.fillText('rem', cx, W - 6); c.textAlign = 'left'; c.fillText('links', 4, cy - 6); c.textAlign = 'right'; c.fillText('rechts', W - 4, cy - 6);
+  const P = (la, lo) => [cx + Math.max(-1, Math.min(1, la)) * R, cy - Math.max(-1, Math.min(1, lo)) * R];
+  gTrail.forEach((q, i) => { const [x, y] = P(q[0], q[1]); c.fillStyle = 'rgba(255,176,32,' + (0.04 + 0.2 * i / gTrail.length) + ')'; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); });
+  const [bx, by] = P(gOut.lat, gOut.long);
+  c.fillStyle = '#FFB020'; c.beginPath(); c.arc(bx, by, 14, 0, 7); c.fill();
+  c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+  c.fillStyle = '#E9EFF6'; c.font = '600 22px sans-serif'; c.textAlign = 'center';
+  c.fillText(nf2.format(Math.hypot(gOut.long, gOut.lat)) + ' g', cx, cy + R * 0.55);
+  $('#gMaxA').textContent = nf2.format(gMax.A); $('#gMaxB').textContent = nf2.format(gMax.B);
+  $('#gMaxL').textContent = nf2.format(gMax.L); $('#gMaxR').textContent = nf2.format(gMax.R);
+  let st;
+  if (!gm.on) st = 'Uit GPS (1× per seconde). Zet de G-meter aan voor realtime.';
+  else if (!gm.g0) st = 'Sensor aan. Sta stil met de telefoon vast in de houder om te kalibreren.';
+  else if (!gm.f) st = 'Geef gas en rem een paar keer rechtdoor om te kalibreren. Tot die tijd komt de waarde uit GPS.';
+  else if (!gm.r) st = 'Gas en rem zijn gekalibreerd. Neem een bocht om links en rechts te kalibreren.';
+  else st = 'Realtime en gekalibreerd. Houd de telefoon vast in dezelfde stand.';
+  $('#gStatus').textContent = st;
+}
+$('#gOn').addEventListener('click', () => { if (gm.on) gmDisable(); else gmEnable(); });
+$('#gReset').addEventListener('click', () => { gMax.A = gMax.B = gMax.L = gMax.R = 0; gTrail.length = 0; drawGauge(); });
+
+/* ---------- Ritkaartje en rijscore ---------- */
+function newRide() { return {start: Date.now(), pts: [], sec: 0, dist: 0, vmax: 0, secLim: 0, secOk: 0, secOver: 0, overRun: 0, cur: 0, best: 0, alarms: 0, lastT: 0, test: false}; }
+let ride = (() => { const r = store.get('auto.ride', null); return r && Array.isArray(r.pts) ? r : newRide(); })();
+let savedRide = null, rideSaveAt = 0;
+function rideStep(cur) {
+  if (cur.v < 3) return;
+  if (ride.lastT && cur.t - ride.lastT > 20 * 60000) ride = newRide();
+  if (!ride.pts.length) ride.start = cur.t;
+  const dt = ride.lastT ? Math.min(3, (cur.t - ride.lastT) / 1000) : 0;
+  ride.lastT = cur.t;
+  const d = cur.v / 3.6 * dt;
+  ride.dist += d; ride.sec += dt; ride.vmax = Math.max(ride.vmax, cur.v);
+  const lim = typeof limit === 'number' ? limit : 0;
+  if (lim) {
+    ride.secLim += dt;
+    if (cur.v > lim + 2) { ride.secOver += dt; ride.overRun += dt; if (ride.overRun >= 3) ride.cur = 0; }
+    else { ride.secOk += dt; ride.overRun = 0; ride.cur += d; }
+  } else { ride.overRun = 0; ride.cur += d; }
+  if (ride.cur > ride.best) ride.best = ride.cur;
+  ride.pts.push([+cur.lat.toFixed(5), +cur.lon.toFixed(5), Math.round(cur.v), lim, Math.round((cur.t - ride.start) / 1000)]);
+  if (ride.pts.length > 7000) ride.pts = ride.pts.filter((_, i) => i % 2 === 0);
+  if (!testMode && Date.now() - rideSaveAt > 20000) {
+    rideSaveAt = Date.now();
+    if (!store.set('auto.ride', ride)) ride.pts = ride.pts.filter((_, i) => i % 2 === 0);
+  }
+}
+function ridePct(r) { return r.secLim > 5 ? 100 * r.secOk / r.secLim : null; }
+function rideLabel(p) {
+  if (p == null) return 'Nog geen limiet-gegevens';
+  return p >= 97 ? 'Rustig en netjes' : p >= 90 ? 'Soepel onderweg' : p >= 75 ? 'Een beetje haast' : p >= 55 ? 'Gaspedaal-liefhebber' : 'Racer (graag op het circuit)';
+}
+function drawRideMap(cv, r) {
+  const c = cv.getContext('2d'), W = cv.width, H = cv.height, s = W / 540;
+  c.fillStyle = '#0E1A2B'; c.fillRect(0, 0, W, H);
+  const footer = 170 * s, mapH = H - footer, pad = 40 * s, pts = r.pts;
+  c.textAlign = 'center';
+  if (pts.length < 2) {
+    c.fillStyle = '#8EA3BB'; c.font = (22 * s) + 'px sans-serif'; c.fillText('Nog geen route', W / 2, mapH / 2);
+  } else {
+    let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
+    for (const q of pts) { la0 = Math.min(la0, q[0]); la1 = Math.max(la1, q[0]); lo0 = Math.min(lo0, q[1]); lo1 = Math.max(lo1, q[1]); }
+    const k = Math.cos((la0 + la1) / 2 * Math.PI / 180);
+    const w = Math.max((lo1 - lo0) * k, 1e-5), h = Math.max(la1 - la0, 1e-5);
+    const sc = Math.min((W - 2 * pad) / w, (mapH - 2 * pad) / h);
+    const ox = (W - w * sc) / 2, oy = (mapH - h * sc) / 2;
+    const X = lo => ox + (lo - lo0) * k * sc, Y = la => oy + (la1 - la) * sc;
+    c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = 6 * s;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (b[4] - a[4] > 30) continue;
+      c.strokeStyle = !b[3] ? '#8EA3BB' : b[2] <= b[3] + 2 ? '#55D69B' : b[2] <= b[3] + 5 ? '#FFB020' : '#FF4B3A';
+      c.beginPath(); c.moveTo(X(a[1]), Y(a[0])); c.lineTo(X(b[1]), Y(b[0])); c.stroke();
+    }
+    const f = pts[0], l = pts[pts.length - 1];
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(X(f[1]), Y(f[0]), 9 * s, 0, 7); c.fill();
+    c.fillStyle = '#FFB020'; c.beginPath(); c.arc(X(l[1]), Y(l[0]), 9 * s, 0, 7); c.fill();
+    c.strokeStyle = '#0E1A2B'; c.lineWidth = 3 * s; c.stroke();
+  }
+  const p = ridePct(r);
+  c.fillStyle = '#E9EFF6'; c.font = '600 ' + (54 * s) + 'px "Arial Narrow", sans-serif';
+  c.fillText(p == null ? 'Rit' : Math.round(p) + '% netjes', W / 2, mapH + 52 * s);
+  c.fillStyle = '#8EA3BB'; c.font = (20 * s) + 'px sans-serif';
+  c.fillText(rideLabel(p), W / 2, mapH + 82 * s);
+  const avg = r.sec > 0 ? r.dist / r.sec * 3.6 : 0;
+  c.fillStyle = '#E9EFF6'; c.font = (22 * s) + 'px sans-serif';
+  c.fillText(nf1.format(r.dist / 1000) + ' km · ' + Math.round(r.sec / 60) + ' min · gem ' + nf0.format(avg) + ' · max ' + nf0.format(r.vmax) + ' km/u', W / 2, mapH + 118 * s);
+  c.fillStyle = '#8EA3BB'; c.font = (19 * s) + 'px sans-serif';
+  c.fillText('beste stuk ' + nf1.format(r.best / 1000) + ' km zonder te snel · ' + r.alarms + (r.alarms === 1 ? ' alarm' : ' alarmen'), W / 2, mapH + 148 * s);
+}
+function drawScore() {
+  if ($('#v-score').hidden) return;
+  const r = ride, p = ridePct(r);
+  $('#scOk').textContent = p == null ? '–' : Math.round(p) + '%';
+  $('#scOkSub').textContent = rideLabel(p);
+  $('#scStreak').textContent = nf1.format(r.best / 1000) + ' km';
+  $('#scAlarms').textContent = r.alarms + (r.alarms === 1 ? ' alarm' : ' alarmen');
+  $('#scDist').textContent = nf1.format(r.dist / 1000) + ' km';
+  $('#scTime').textContent = Math.round(r.sec / 60) + ' min onderweg';
+  $('#scAvg').textContent = nf0.format(r.sec > 0 ? r.dist / r.sec * 3.6 : 0);
+  $('#scMax').textContent = 'max ' + nf0.format(r.vmax) + ' km/u';
+  $('#scLabel').textContent = r.test ? 'Testrit (wordt niet bewaard).' : r.pts.length < 2 ? 'Nog geen rit. Begin met rijden.' : 'Dit is je huidige rit. Een nieuwe begint na 20 minuten stilstaan.';
+  drawRideMap($('#mapCanvas'), r);
+}
+function saveOrShare(blob, name, type) {
+  const file = new File([blob], name, {type});
+  if (navigator.canShare && navigator.canShare({files: [file]})) { navigator.share({files: [file], title: 'Mijn rit'}).catch(() => {}); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+$('#scShare').addEventListener('click', () => {
+  const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1350;
+  drawRideMap(cv, ride);
+  cv.toBlob(b => { if (b) saveOrShare(b, 'rit.png', 'image/png'); }, 'image/png');
+});
+$('#scGpx').addEventListener('click', () => {
+  const t0 = ride.start;
+  const pts = ride.pts.map(q => '<trkpt lat="' + q[0] + '" lon="' + q[1] + '"><time>' + new Date(t0 + q[4] * 1000).toISOString() + '</time><extensions><speed>' + (q[2] / 3.6).toFixed(1) + '</speed></extensions></trkpt>').join('');
+  const gpx = '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Autometer" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Autometer rit</name><trkseg>' + pts + '</trkseg></trk></gpx>';
+  saveOrShare(new Blob([gpx], {type: 'application/gpx+xml'}), 'rit.gpx', 'application/gpx+xml');
+});
+$('#scNew').addEventListener('click', () => { if (!confirm('Nieuwe rit beginnen? De huidige route wordt gewist.')) return; ride = newRide(); ride.test = testMode; if (!testMode) store.del('auto.ride'); drawScore(); });
+setInterval(() => { if (!$('#v-score').hidden) drawScore(); }, 2000);
+
+/* ---------- Weer: gladheid en regen (Open-Meteo) ---------- */
+let wx = null, wxAt = 0, wxPos = null, wxBusy = false;
+const wxSpoken = {};
+const WX_ICE = [56, 57, 66, 67, 71, 73, 75, 77, 85, 86], WX_WET = [45, 48, 51, 53, 55, 61, 63, 65, 80, 81, 82, 95, 96, 99];
+function wxEval(d) {
+  const cu = d && d.current;
+  if (!cu) return null;
+  const t = cu.temperature_2m, p = cu.precipitation || 0, code = cu.weather_code;
+  let soon = 0;
+  if (d.minutely_15 && d.minutely_15.time) {
+    const ts = d.minutely_15.time, pr = d.minutely_15.precipitation || [];
+    let i0 = ts.findIndex(x => x >= cu.time); if (i0 < 0) i0 = 0;
+    soon = Math.max(0, ...pr.slice(i0, i0 + 3).map(x => x || 0));
+  }
+  const tt = nf0.format(t);
+  if (WX_ICE.indexOf(code) >= 0) return {level: 3, key: 'ijs', text: 'IJzel of sneeuw: pas op', clip: 'weer_ijs'};
+  if (t <= 2 && (p > 0 || WX_WET.indexOf(code) >= 0)) return {level: 3, key: 'glad', text: 'Kans op gladheid · ' + tt + ' °C en nat', clip: 'weer_glad'};
+  if (t <= 1) return {level: 2, key: 'vorst', text: 'Vorst · ' + tt + ' °C, let op bruggen', clip: 'weer_vorst'};
+  if (p >= 0.2) return {level: 1, key: 'regen', text: 'Het regent · meer afstand houden', clip: 'weer_regen'};
+  if (soon >= 0.3) return {level: 1, key: 'straks', text: 'Regen over ±15 min', clip: 'weer_regen_straks'};
+  return null;
+}
+function drawWx() {
+  const el = $('#wx');
+  if (!wx || !settings.weather) { el.hidden = true; return; }
+  el.hidden = false; el.textContent = wx.text; el.className = 'wx l' + wx.level;
+  if (!wxSpoken[wx.key]) {
+    wxSpoken[wx.key] = true;
+    if (actx && wx.level >= 2) { try { tone(660, actx.currentTime + 0.02, 0.4, 'sine', 0.6); } catch (e) {} }
+    setTimeout(() => { if (!playClips([wx.clip])) speak(wx.text); }, 500);
+  }
+}
+async function loadWx(lat, lon) {
+  wxBusy = true;
+  try {
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(3) + '&longitude=' + lon.toFixed(3) + '&current=temperature_2m,precipitation,weather_code&minutely_15=precipitation&forecast_minutely_15=4&timezone=auto';
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    wx = wxEval(await r.json());
+    wxPos = {lat, lon};
+  } catch (e) { /* stil: weer is een extraatje */ }
+  wxAt = Date.now(); wxBusy = false;
+  drawWx();
+}
+function wxStep(cur) {
+  if (testMode || !settings.weather || wxBusy) return;
+  if (!wxPos || Date.now() - wxAt > 600000 || dist(wxPos.lat, wxPos.lon, cur.lat, cur.lon) > 15000) loadWx(cur.lat, cur.lon);
+}
+$('#sWeather').value = settings.weather ? '1' : '0';
+$('#sWeather').addEventListener('change', e => { settings.weather = e.target.value === '1'; store.set('auto.settings', settings); if (!settings.weather) { wx = null; } else { wxPos = null; wxAt = 0; } drawWx(); });
+$('#tWx').addEventListener('click', () => { wx = {level: 3, key: 'glad', text: 'Kans op gladheid · 1 °C en nat', clip: 'weer_glad'}; delete wxSpoken.glad; drawWx(); });
+$('#tBrug').addEventListener('click', () => {
+  if (!sim) return;
+  const h = sim.heading * Math.PI / 180, d = 1200;
+  events = [{i: 'testbrug', k: 'brug', f: Math.round(Date.now() / 1000) + 600, u: Math.round(Date.now() / 1000) + 1200, lat: sim.lat + d * Math.cos(h) / 111320, lon: sim.lon + d * Math.sin(h) / (111320 * Math.cos(sim.lat * Math.PI / 180))}];
+  evSeen.delete('testbrug');
 });
 
 /* ---------- Testmodus (zonder auto) ---------- */
@@ -1306,10 +1826,12 @@ function simTick() {
   if (testAhead) { aheadInfo = {limit: testAhead.limit, dist: 90, sure: $('#tSure').value === '1'}; aheadSeenAt = now; }
   let v = sim.speed;
   if (sim.script) {
-    const sc = sim.script, t = (now - sc.t0) / 1000;
-    v = t < sc.wait ? 0 : Math.min(sc.vmax, 3.6 * sc.acc * (t - sc.wait));
+    const sc = sim.script, t = (now - sc.t0) / 1000, tAcc = sc.vmax / 3.6 / sc.acc, ta = t - sc.wait;
+    if (t < sc.wait) v = 0;
+    else if (ta < tAcc) v = 3.6 * sc.acc * ta;
+    else if (ta < tAcc + sc.hold) v = sc.vmax;
+    else { v = Math.max(0, sc.vmax - 3.6 * sc.brake * (ta - tAcc - sc.hold)); if (v === 0) { sim.speed = 0; sim.script = null; } }
     $('#tSpeed').value = Math.round(v); $('#tSpeedOut').textContent = Math.round(v);
-    if (v >= sc.vmax) { sim.speed = sc.vmax; sim.script = null; }
   }
   const dt = (now - sim.t) / 1000; sim.t = now;
   const d = (v / 3.6) * dt, h = sim.heading * Math.PI / 180;
@@ -1324,6 +1846,10 @@ function setTest(on) {
   $('#testPanel').hidden = !on;
   last = null; kmh = 0; sessionTop = 0;
   zs.mode = 'wait'; zs.msg = 'Sta stil om te starten'; zs.result = null;
+  Object.assign(qs, {mode: 'wait', result: null, rv: null, msg: 'Start vanuit stilstand'}); Object.assign(rs, {mode: 'idle', result: null, msg: 'Rij door 60 en geef gas'}); Object.assign(bs, {mode: 'idle', result: null, time: null, msg: 'Rem af vanaf 100+'});
+  gMax.A = gMax.B = gMax.L = gMax.R = 0; gTrail.length = 0; gpsPrevG = null;
+  if (on) { savedRide = ride; ride = newRide(); ride.test = true; wx = null; drawWx(); }
+  else if (savedRide) { ride = savedRide; savedRide = null; wxPos = null; wxAt = 0; }
   if (on) {
     sim = {lat: 52.0, lon: 5.0, speed: 0, heading: +$('#tHead').value, script: null, t: Date.now()};
     $('#tSpeed').value = 0; $('#tSpeedOut').textContent = '0';
@@ -1337,14 +1863,14 @@ function setTest(on) {
     limit = undefined; roadName = ''; Object.values(FAMS).forEach(F => Object.assign(F, mkFam())); net = null; prevMatch = null; hdgKnown = false; limitOk = true; srcStatus = {};
     $('#dot').className = 'dot'; $('#gpsText').textContent = 'GPS zoeken…';
   }
-  drawSpeed(); drawLimit(); drawZero(); drawTop();
+  drawSpeed(); drawLimit(); drawZero(); drawTop(); drawMetingen();
 }
 $('#sTest').value = '0';
 $('#sTest').addEventListener('change', e => setTest(e.target.value === '1'));
 $('#tSpeed').addEventListener('input', e => { if (!sim) return; sim.script = null; sim.speed = +e.target.value; $('#tSpeedOut').textContent = e.target.value; });
 $('#tHead').addEventListener('input', e => { if (sim) sim.heading = +e.target.value; $('#tHeadOut').textContent = e.target.value; });
 $('#tLimit').addEventListener('change', applyTestLimit);
-$('#tRun').addEventListener('click', () => { if (!sim) return; sim.speed = 0; sim.script = {t0: Date.now(), wait: 3, acc: 4.5, vmax: 140}; });
+$('#tRun').addEventListener('click', () => { if (!sim) return; sim.speed = 0; sim.script = {t0: Date.now(), wait: 3, acc: 4.5, vmax: 140, hold: 8, brake: 8}; });
 $('#tStop').addEventListener('click', () => { if (!sim) return; sim.script = null; sim.speed = 0; $('#tSpeed').value = 0; $('#tSpeedOut').textContent = '0'; });
 
 $('#tChange').addEventListener('click', () => {
@@ -1366,6 +1892,7 @@ $('#tChange').addEventListener('click', () => {
 
 /* ---------- Start ---------- */
 applyNav();
+loadClips();
 loadEvents(true);
 buildCompass(); drawZero(); drawTop(); drawLimit(); renderTrip();
 let gpsId = null, gpsAt = 0;
